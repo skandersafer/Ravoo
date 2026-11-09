@@ -1,0 +1,10 @@
+{
+  "description": "Discover trusted local service professionals, explore their work, and book appointments. Pros manage schedules, showcase services, and grow their business.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
