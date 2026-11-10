@@ -1,7 +1,6 @@
 import * as ImagePicker from 'expo-image-picker'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
-  Alert,
   Image,
   Platform,
   Pressable,
@@ -13,8 +12,8 @@ import {
 } from 'react-native'
 
 import { signInWithEmail, signInWithGoogle, signUpWithEmail } from '../lib/auth'
-import { addonOptions, agendaHours, bookingTimes, statusFlow, statusSteps } from '../lib/demo'
-import { weekDays } from '../lib/dates'
+import { agendaHours, statusFlow, statusSteps } from '../lib/demo'
+import { todayIndex, weekDays } from '../lib/dates'
 import { useStore } from '../lib/store'
 import { colors, fonts, radius, softShadow } from '../lib/theme'
 import type { Appt, ClientData, PortfolioItem, Service } from '../lib/types'
@@ -23,7 +22,6 @@ import {
   Button,
   Field,
   Icon,
-  IconButton,
   Segmented,
   Sheet,
   StatusBadge,
@@ -47,9 +45,11 @@ export function LoginSheet() {
 
   useEffect(() => {
     if (loginOpen) {
+      /* eslint-disable react-hooks/set-state-in-effect */
       setErrorMsg(null)
       setInfoMsg(null)
       setLoading(false)
+      /* eslint-enable react-hooks/set-state-in-effect */
     }
   }, [loginOpen])
 
@@ -242,7 +242,10 @@ export function ServicePricingSheet({
   const [draft, setDraft] = useState<Service[]>(services)
 
   useEffect(() => {
-    if (visible) setDraft(services)
+    if (visible) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setDraft(services)
+    }
   }, [visible, services])
 
   const update = (index: number, key: keyof Service, value: string) =>
@@ -463,24 +466,26 @@ export function ProBookingSheet({
   const { services, upsertAppt, clientNotes, showToast } = useStore()
   const first = services[0]
   const [client, setClient] = useState('')
-  const [service, setService] = useState(first?.name ?? 'Signature fade')
-  const [day, setDay] = useState(weekDays[0])
+  const [service, setService] = useState(first?.name ?? '')
+  const [day, setDay] = useState(weekDays[todayIndex] ?? weekDays[0])
   const [time, setTime] = useState('14:00')
-  const [price, setPrice] = useState(String(first?.price ?? 35))
+  const [price, setPrice] = useState(first ? String(first.price) : '')
   const [note, setNote] = useState('')
 
   useEffect(() => {
     if (!visible) return
+    /* eslint-disable react-hooks/set-state-in-effect */
     setClient(
       initial?.client && initial.kind !== 'block'
         ? initial.client
         : presetClient ?? '',
     )
-    setService(initial?.service ?? first?.name ?? 'Signature fade')
-    setDay(initial?.day ?? weekDays[0])
+    setService(initial?.service ?? first?.name ?? '')
+    setDay(initial?.day ?? weekDays[todayIndex] ?? weekDays[0])
     setTime(initial?.time ?? '14:00')
-    setPrice(String(initial?.price ?? first?.price ?? 35))
+    setPrice(String(initial?.price ?? first?.price ?? 0))
     setNote(initial?.note ?? '')
+    /* eslint-enable react-hooks/set-state-in-effect */
   }, [visible, initial, presetClient, first?.name, first?.price])
 
   const save = () => {
@@ -643,8 +648,10 @@ export function ClientSettingsSheet({
 
   useEffect(() => {
     if (visible) {
+      /* eslint-disable react-hooks/set-state-in-effect */
       setDraft(clientData)
       setTab(initialTab)
+      /* eslint-enable react-hooks/set-state-in-effect */
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, clientData])
@@ -909,13 +916,15 @@ export function PortfolioEditorSheet({
   onClose: () => void
   onDelete?: () => void
 }) {
-  const { portfolio, savePortfolio, showToast } = useStore()
+  const { portfolio, services, savePortfolio, showToast } = useStore()
   const isNew = !item
   const [draft, setDraft] = useState<PortfolioItem | null>(item)
   const [picking, setPicking] = useState(false)
 
   useEffect(() => {
-    if (visible) setDraft(item)
+    if (!visible) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setDraft(item)
   }, [visible, item])
 
   const current = draft ?? item
@@ -954,13 +963,13 @@ export function PortfolioEditorSheet({
   }
 
   const startNew = (): PortfolioItem => ({
-    id: Date.now(),
+    id: 'new',
     image: portfolio[0]?.image ?? '',
     images: [],
     caption: '',
-    album: 'Fades',
-    service: 'Signature fade',
-    price: 35,
+    album: services[0]?.name ?? 'Work',
+    service: services[0]?.name ?? '',
+    price: services[0]?.price ?? 0,
     views: 0,
     saves: 0,
     bookings: 0,

@@ -141,7 +141,9 @@ export default function SearchScreenView() {
                 </Text>
                 <Stars score={item.rating.toFixed(1)} />
               </View>
-              <Text style={styles.resultPrice}>{item.rating.toFixed(1)} ★</Text>
+              <Text style={styles.resultPrice}>
+                {item.reviews ? `${item.reviews} reviews` : 'New'}
+              </Text>
             </Pressable>
           ))}
         </View>
@@ -182,7 +184,9 @@ export default function SearchScreenView() {
                 </Text>
                 <Stars score={active.rating.toFixed(1)} />
               </View>
-              <Text style={styles.resultPrice}>{active.rating.toFixed(1)} ★</Text>
+              <Text style={styles.resultPrice}>
+                {active.reviews ? `${active.reviews} reviews` : 'New'}
+              </Text>
               <Icon name="chevron" size={14} color={colors.muted} />
             </Pressable>
           ) : null}

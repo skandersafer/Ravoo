@@ -56,7 +56,7 @@ export default function ProDashboardScreen() {
           <Text style={styles.greeting}>Hi {firstName} ✂️</Text>
         </View>
         <Pressable onPress={() => go('proProfile')}>
-          <Image source={{ uri: photos.portrait }} style={styles.avatar} />
+          <Image source={{ uri: avatar }} style={styles.avatar} />
         </Pressable>
       </View>
 

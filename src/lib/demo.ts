@@ -15,21 +15,7 @@ export const photos = {
 
 export const weeklyCapacity = 26
 
-export const addonOptions = [
-  { label: '+ Beard line-up', price: 15 },
-  { label: '+ Hair wash', price: 8 },
-]
-
-export const bookingTimes = [
-  '2:00 PM',
-  '3:15 PM',
-  '4:30 PM',
-  '5:30 PM',
-  '6:15 PM',
-  '7:00 PM',
-]
-
-/** Hours rendered in the pro agenda. Includes the 19:00 booking slot. */
+/** Hours rendered in the pro agenda when no schedule is loaded yet. */
 export const agendaHours = ['09', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19']
 
 export const statusSteps = ['Pending', 'Confirmed', 'In progress', 'Done'] as const

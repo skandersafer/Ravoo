@@ -83,6 +83,8 @@ delete bookings you created in the app.
   (`ravoo-demo-session`) lets you explore without an account.
 - The pro dashboard filters appointments to the signed-in pro; clients see the
   full set.
+- Booking times are generated from the selected pro's `working_hours` minus
+  their existing appointments and blocks, so the slot list is always live.
 - CSV export uses `expo-sharing` on native and a Blob download on web.
 
 ## Checks

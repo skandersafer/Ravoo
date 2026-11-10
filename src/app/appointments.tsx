@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router'
 import { useEffect, useMemo, useState } from 'react'
-import { ScrollView, StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 
 import { Screen } from '../components/layout'
 import { Button, EmptyState, Icon, IconButton, StatusBadge } from '../components/ui'

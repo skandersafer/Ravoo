@@ -110,6 +110,8 @@ type Store = {
   services: Service[]
   appts: Appt[]
   pros: Pro[]
+  /** The signed-in pro's own live record, when one exists. */
+  pro: Pro | null
   reviews: Review[]
   paused: boolean
   portfolio: PortfolioItem[]
@@ -182,8 +184,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const notesRef = useRef(clientNotes)
   const remoteLoaded = useRef(false)
 
-  portfolioRef.current = portfolio
-  notesRef.current = clientNotes
+  useEffect(() => {
+    portfolioRef.current = portfolio
+    notesRef.current = clientNotes
+  }, [portfolio, clientNotes])
 
   const showToast = useCallback((message: string) => {
     setToast(message)
@@ -697,6 +701,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       services,
       appts: visibleAppts,
       pros,
+      pro: pros.find((item) => item.id === SAMI_PRO_ID) ?? null,
       reviews,
       paused,
       portfolio,

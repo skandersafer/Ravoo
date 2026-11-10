@@ -4,7 +4,8 @@ import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { Screen } from '../../components/layout'
 import { ServicePricingSheet } from '../../components/sheets'
 import { Button, Field, Icon, Sheet, type IconName } from '../../components/ui'
-import { photos } from '../../lib/demo'
+import { photos, weeklyCapacity } from '../../lib/demo'
+import { occupancy } from '../../lib/metrics'
 import { useStore } from '../../lib/store'
 import { colors, fonts, radius, softShadow } from '../../lib/theme'
 import type { Identity } from '../../lib/types'
@@ -12,10 +13,10 @@ import type { Identity } from '../../lib/types'
 const SETTINGS: { title: string; icon: IconName }[] = [
   { title: 'Shop info & photos', icon: 'home' },
   { title: 'Services & prices', icon: 'scissors' },
-  { title: 'Payouts ···4521', icon: 'card' },
-  { title: 'Team · 3 barbers', icon: 'users' },
+  { title: 'Payouts', icon: 'card' },
+  { title: 'Team', icon: 'users' },
   { title: 'Booking notifications', icon: 'bell' },
-  { title: 'Language · EN', icon: 'globe' },
+  { title: 'Language', icon: 'globe' },
   { title: 'Help & support', icon: 'help' },
 ]
 
@@ -27,8 +28,10 @@ export default function ProProfileScreen() {
     switchRole,
     go,
     showToast,
-    services,
     appts,
+    pro,
+    clients,
+    clientData,
   } = useStore()
   const [editOpen, setEditOpen] = useState(false)
   const [draft, setDraft] = useState<Identity>(identity)
@@ -39,6 +42,17 @@ export default function ProProfileScreen() {
   const weekEarnings = appts
     .filter((appt) => !appt.kind && appt.status === 'Done')
     .reduce((sum, appt) => sum + appt.price, 0)
+
+  const clientCount = new Set(
+    [
+      ...clients.map((client) => client.name),
+      ...appts.filter((appt) => !appt.kind).map((appt) => appt.client),
+    ].filter(Boolean),
+  ).size
+  const occupancyRate = occupancy(
+    appts.filter((appt) => appt.status !== 'Cancelled'),
+    weeklyCapacity,
+  )
 
   const openEdit = () => {
     setDraft(identity)
@@ -67,7 +81,13 @@ export default function ProProfileScreen() {
             {identity.shop}
           </Text>
           <Text style={styles.meta} numberOfLines={1}>
-            {identity.location} · 4.9 ★ · 212 reviews
+            {[
+              identity.location,
+              pro ? `${pro.rating.toFixed(1)} ★` : null,
+              pro ? `${pro.review_count} reviews` : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </Text>
         </View>
         <Button label="Edit" variant="soft" small onPress={openEdit} />
@@ -99,9 +119,9 @@ export default function ProProfileScreen() {
 
       <View style={styles.statStrip}>
         {[
-          ['1 240', 'clients'],
+          [String(clientCount), 'clients'],
           [`${weekEarnings} DT`, 'this week'],
-          ['86%', 'occupancy'],
+          [`${occupancyRate}%`, 'occupancy'],
         ].map(([value, label], index) => (
           <View key={label} style={[styles.stat, index === 2 && { borderRightWidth: 0 }]}>
             <Text style={styles.statValue}>{value}</Text>
@@ -125,7 +145,11 @@ export default function ProProfileScreen() {
             <View style={styles.rowIcon}>
               <Icon name={row.icon} size={18} color={colors.violet} />
             </View>
-            <Text style={[styles.rowTitle, { flex: 1 }]}>{row.title}</Text>
+            <Text style={[styles.rowTitle, { flex: 1 }]}>
+              {row.title === 'Language'
+                ? `Language · ${clientData.language}`
+                : row.title}
+            </Text>
             <Icon name="chevron" size={15} color={colors.navInactive} />
           </Pressable>
         ))}
@@ -210,7 +234,7 @@ export default function ProProfileScreen() {
       <Sheet visible={help} onClose={() => setHelp(false)} maxHeight="50%">
         <Text style={styles.sheetTitle}>Help & support</Text>
         <Text style={styles.sheetSub}>
-          Email hello@ravoo.app or call +216 22 000 000. We reply within a few hours.
+          Email hello@ravoo.app and we&apos;ll get back to you within a few hours.
         </Text>
         <Text style={styles.helpLine}>FAQ · Getting paid</Text>
         <Text style={styles.helpLine}>FAQ · Managing your agenda</Text>

@@ -10,11 +10,11 @@ import {
   monthLabel,
   monthStartOffset,
   monthTitle,
+  toMinutes,
   todayLabel,
   weekDates,
   weekDays,
 } from '../../lib/dates'
-import { agendaHours } from '../../lib/demo'
 import { earning } from '../../lib/metrics'
 import { useStore } from '../../lib/store'
 import { colors, fonts, radius, softShadow } from '../../lib/theme'
@@ -33,7 +33,7 @@ const STATUS_COLOR: Record<string, string> = {
 }
 
 export default function AgendaScreen() {
-  const { appts, go, showToast } = useStore()
+  const { appts, go, showToast, workingHours } = useStore()
   const [view, setView] = useState<AgendaView>('Day')
   const [selected, setSelected] = useState(new Date())
   const [detail, setDetail] = useState<Appt | null>(null)
@@ -46,7 +46,23 @@ export default function AgendaScreen() {
   const live = appts.filter((appt) => appt.status !== 'Cancelled')
   const dayList = live
     .filter((appt) => appt.day === selectedLabel)
-    .sort((a, b) => a.time.localeCompare(b.time))
+    .sort((a, b) => toMinutes(a.time) - toMinutes(b.time))
+
+  const dayOfWeek = ((selected.getDay() + 6) % 7) + 1
+  const dayHours = workingHours.find((row) => row.day_of_week === dayOfWeek)
+  const openHour = dayHours?.is_enabled
+    ? Number(dayHours.start_time.slice(0, 2))
+    : 9
+  const closeHour = dayHours?.is_enabled
+    ? Number(dayHours.end_time.slice(0, 2))
+    : 19
+  const hours = Array.from(
+    { length: Math.max(1, closeHour - openHour) },
+    (_, index) => String(openHour + index).padStart(2, '0'),
+  )
+  const waiting = appts.filter(
+    (appt) => appt.status === 'Pending' && appt.day === selectedLabel,
+  ).length
 
   const openBooking = (hour?: string) =>
     setSheet({
@@ -155,19 +171,24 @@ export default function AgendaScreen() {
             />
           </View>
 
-          <View style={styles.waitlist}>
-            <Icon name="bell" size={15} color={colors.violet} />
-            <Text style={styles.waitlistText}>
-              2 clients waiting for a slot on {selectedLabel}
-            </Text>
-            <Pressable onPress={() => showToast('Waiting list notified of open slots')}>
-              <Text style={styles.waitlistAction}>Notify</Text>
-            </Pressable>
-          </View>
+          {waiting > 0 ? (
+            <View style={styles.waitlist}>
+              <Icon name="bell" size={15} color={colors.violet} />
+              <Text style={styles.waitlistText}>
+                {waiting} {waiting === 1 ? 'client' : 'clients'} waiting for a
+                slot on {selectedLabel}
+              </Text>
+              <Pressable onPress={() => showToast('Waiting list notified of open slots')}>
+                <Text style={styles.waitlistAction}>Notify</Text>
+              </Pressable>
+            </View>
+          ) : null}
 
           <View style={styles.agenda}>
-            {agendaHours.map((hour) => {
-              const events = dayList.filter((appt) => appt.time.startsWith(hour))
+            {hours.map((hour) => {
+              const events = dayList.filter(
+                (appt) => Math.floor(toMinutes(appt.time) / 60) === Number(hour),
+              )
               return (
                 <View key={hour} style={styles.hourRow}>
                   <Text style={styles.hourLabel}>{hour}:00</Text>
@@ -224,7 +245,7 @@ export default function AgendaScreen() {
           {weekDays.map((day, index) => {
             const list = live
               .filter((appt) => appt.day === day && !appt.kind)
-              .sort((a, b) => a.time.localeCompare(b.time))
+              .sort((a, b) => toMinutes(a.time) - toMinutes(b.time))
             return (
               <Pressable
                 key={day}

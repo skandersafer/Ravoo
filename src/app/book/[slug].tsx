@@ -4,12 +4,26 @@ import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 
 import { Screen } from '../../components/layout'
 import { Button, Field, Icon, Progress } from '../../components/ui'
-import { fetchProProfile, fetchServices } from '../../lib/api'
-import { addonOptions, bookingTimes, photos } from '../../lib/demo'
-import { dayNumber, dayShort, longDay, todayIndex, weekDays } from '../../lib/dates'
+import {
+  fetchAppointments,
+  fetchProProfile,
+  fetchServices,
+  fetchWorkingHours,
+} from '../../lib/api'
+import { photos } from '../../lib/demo'
+import {
+  dayNumber,
+  dayShort,
+  longDay,
+  to12h,
+  toMinutes,
+  todayIndex,
+  weekDates,
+  weekDays,
+} from '../../lib/dates'
 import { useStore } from '../../lib/store'
-import { colors, fonts, radius, shadow, softShadow } from '../../lib/theme'
-import type { Pro, Service } from '../../lib/types'
+import { colors, fonts, shadow, softShadow } from '../../lib/theme'
+import type { Appt, Pro, Service, WorkingHours } from '../../lib/types'
 
 export default function BookingScreen() {
   const { slug } = useLocalSearchParams<{ slug?: string }>()
@@ -17,11 +31,12 @@ export default function BookingScreen() {
   const router = useRouter()
   const [pro, setPro] = useState<Pro | null>(null)
   const [services, setServices] = useState<Service[]>(storeServices)
+  const [hours, setHours] = useState<WorkingHours[]>([])
+  const [booked, setBooked] = useState<Appt[]>([])
   const [step, setStep] = useState(1)
   const [serviceName, setServiceName] = useState('')
-  const [addons, setAddons] = useState<{ label: string; price: number }[]>([])
   const [day, setDay] = useState(weekDays[todayIndex] ?? weekDays[0])
-  const [time, setTime] = useState('4:30 PM')
+  const [pickedTime, setPickedTime] = useState('')
   const [note, setNote] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -33,9 +48,15 @@ export default function BookingScreen() {
       if (!active) return
       setPro(found)
       if (!found) return
-      const list = await fetchServices(found.id)
+      const [list, schedule, appointments] = await Promise.all([
+        fetchServices(found.id),
+        fetchWorkingHours(found.id),
+        fetchAppointments(found.id),
+      ])
       if (!active) return
       setServices(list)
+      setHours(schedule)
+      setBooked(appointments)
     })()
 
     return () => {
@@ -43,32 +64,67 @@ export default function BookingScreen() {
     }
   }, [slug])
 
-  useEffect(() => {
-    if (services.length === 0) return
-    if (!services.some((service) => service.name === serviceName)) {
-      setServiceName(services[0].name)
-    }
-  }, [services, serviceName])
+  const activeName = services.some((service) => service.name === serviceName)
+    ? serviceName
+    : services[0]?.name ?? ''
 
   const selected =
-    services.find((service) => service.name === serviceName) ??
-    services[0] ?? { name: 'Service', duration: '30 min', price: 0 }
+    services.find((service) => service.name === activeName) ?? {
+      name: 'Service',
+      duration: '30 min',
+      duration_minutes: 30,
+      price: 0,
+    }
 
   const proName = pro?.owner_name || pro?.business_name || 'your pro'
   const proFirstName = proName.split(' ')[0]
 
-  const total = useMemo(
-    () => selected.price + addons.reduce((sum, addon) => sum + addon.price, 0),
-    [selected.price, addons],
-  )
+  const dayIndex = weekDays.indexOf(day)
+  const dayDate = dayIndex >= 0 ? weekDates[dayIndex] : new Date()
+  const dayOfWeek = ((dayDate.getDay() + 6) % 7) + 1
+  const dayHours = hours.find((row) => row.day_of_week === dayOfWeek)
+  const isToday = dayIndex === todayIndex
+  const isPast = dayIndex >= 0 && dayIndex < todayIndex
 
-  const toggleAddon = (addon: { label: string; price: number }) => {
-    setAddons((prev) =>
-      prev.some((item) => item.label === addon.label)
-        ? prev.filter((item) => item.label !== addon.label)
-        : [...prev, addon],
-    )
-  }
+  const slots = useMemo(() => {
+    if (isPast) return []
+    if (!dayHours || !dayHours.is_enabled) return []
+    const open = toMinutes(dayHours.start_time)
+    const close = toMinutes(dayHours.end_time)
+    if (open < 0 || close <= open) return []
+
+    const duration = selected.duration_minutes || 30
+    const now = new Date()
+    const nowMinutes = now.getHours() * 60 + now.getMinutes()
+    const next: string[] = []
+
+    for (let start = open; start + duration <= close; start += 30) {
+      if (isToday && start <= nowMinutes) continue
+      const end = start + duration
+      const clash = booked.some((appt) => {
+        if (appt.day !== day || appt.status === 'Cancelled') return false
+        const apptStart = toMinutes(appt.time)
+        if (apptStart < 0) return false
+        const service = services.find((item) => item.name === appt.service)
+        const apptEnd = apptStart + (service?.duration_minutes || 30)
+        return start < apptEnd && apptStart < end
+      })
+      if (!clash) {
+        next.push(
+          to12h(
+            `${String(Math.floor(start / 60)).padStart(2, '0')}:${String(
+              start % 60,
+            ).padStart(2, '0')}`,
+          ),
+        )
+      }
+    }
+    return next
+  }, [booked, day, dayHours, isPast, isToday, selected.duration_minutes, services])
+
+  const time = slots.includes(pickedTime) ? pickedTime : slots[0] ?? ''
+
+  const total = selected.price
 
   const back = () => {
     if (step > 1) setStep(step - 1)
@@ -77,13 +133,13 @@ export default function BookingScreen() {
   }
 
   const confirm = async () => {
-    if (loading) return
+    if (loading || !time) return
     setLoading(true)
     try {
       await book({
         service: selected.name,
         price: selected.price,
-        addons,
+        addons: [],
         day,
         time,
         note: note.trim() || undefined,
@@ -126,7 +182,14 @@ export default function BookingScreen() {
             label={step === 3 ? 'Confirm booking' : 'Continue'}
             icon="arrow"
             loading={loading}
-            onPress={() => (step < 3 ? setStep(step + 1) : confirm())}
+            onPress={() => {
+              if (step === 2 && !time) {
+                showToast('Pick a time to continue')
+                return
+              }
+              if (step < 3) setStep(step + 1)
+              else confirm()
+            }}
           />
         </View>
       }
@@ -136,10 +199,10 @@ export default function BookingScreen() {
       {step === 1 ? (
         <>
           <Text style={styles.title}>Choose your service</Text>
-          <Text style={styles.subtitle}>You can add extras in a moment.</Text>
+          <Text style={styles.subtitle}>Prices and durations come straight from {proFirstName}.</Text>
           <View style={{ gap: 8 }}>
             {services.map((service) => {
-              const chosen = serviceName === service.name
+              const chosen = activeName === service.name
               return (
                 <Pressable
                   key={service.name}
@@ -155,25 +218,11 @@ export default function BookingScreen() {
                 </Pressable>
               )
             })}
-          </View>
-          <View style={styles.addon}>
-            <Text style={styles.addonTitle}>Make it yours</Text>
-            {addonOptions.map((addon) => {
-              const checked = addons.some((item) => item.label === addon.label)
-              return (
-                <Pressable
-                  key={addon.label}
-                  onPress={() => toggleAddon(addon)}
-                  style={styles.addonRow}
-                >
-                  <View style={[styles.check, checked && styles.checkActive]}>
-                    {checked ? <Icon name="check" size={12} color={colors.white} /> : null}
-                  </View>
-                  <Text style={styles.addonLabel}>{addon.label}</Text>
-                  <Text style={styles.addonPrice}>+{addon.price} DT</Text>
-                </Pressable>
-              )
-            })}
+            {services.length === 0 ? (
+              <Text style={styles.emptySlots}>
+                {proFirstName} hasn&apos;t published services yet.
+              </Text>
+            ) : null}
           </View>
         </>
       ) : null}
@@ -181,15 +230,23 @@ export default function BookingScreen() {
       {step === 2 ? (
         <>
           <Text style={styles.title}>Pick a date & time</Text>
-          <Text style={styles.subtitle}>{proFirstName}’s next opening is today.</Text>
+          <Text style={styles.subtitle}>
+            {isPast
+              ? `${day} has already passed — pick another day.`
+              : dayHours?.is_enabled
+                ? `${proFirstName} is open ${dayHours.start_time.slice(0, 5)}–${dayHours.end_time.slice(0, 5)}.`
+                : `${proFirstName} is not taking bookings on ${day}.`}
+          </Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7 }}>
             {weekDays.map((item, index) => {
               const active = item === day
+              const past = index < todayIndex
               return (
                 <Pressable
                   key={item}
+                  disabled={past}
                   onPress={() => setDay(item)}
-                  style={[styles.date, active && styles.dateActive]}
+                  style={[styles.date, active && styles.dateActive, past && { opacity: 0.35 }]}
                 >
                   <Text style={[styles.dateDay, active && { color: colors.white }]}>
                     {dayShort(item)}
@@ -205,30 +262,34 @@ export default function BookingScreen() {
             })}
           </ScrollView>
           <View style={styles.timeHead}>
-            <Text style={styles.timeTitle}>Afternoon</Text>
-            <Text style={styles.timeCount}>5 slots</Text>
+            <Text style={styles.timeTitle}>
+              {slots.length ? 'Available times' : 'No open times'}
+            </Text>
+            <Text style={styles.timeCount}>
+              {slots.length} {slots.length === 1 ? 'slot' : 'slots'}
+            </Text>
           </View>
           <View style={styles.times}>
-            {bookingTimes.map((item, index) => {
-              const disabled = index === 1
+            {slots.map((item) => {
               const active = time === item
               return (
                 <Pressable
                   key={item}
-                  disabled={disabled}
-                  onPress={() => setTime(item)}
-                  style={[
-                    styles.time,
-                    active && styles.timeActive,
-                    disabled && { opacity: 0.35 },
-                  ]}
+                  onPress={() => setPickedTime(item)}
+                  style={[styles.time, active && styles.timeActive]}
                 >
-                  <Text style={[styles.timeText, active && { color: colors.white }]}>{item}</Text>
-                  {index === 4 ? <Text style={styles.discount}>-20%</Text> : null}
+                  <Text style={[styles.timeText, active && { color: colors.white }]}>
+                    {item}
+                  </Text>
                 </Pressable>
               )
             })}
           </View>
+          {slots.length === 0 ? (
+            <Text style={styles.emptySlots}>
+              No slots left on {day}. Try another day or join the waitlist.
+            </Text>
+          ) : null}
           <View style={styles.notice}>
             <Icon name="clock" size={20} color={colors.violet} />
             <View style={{ flex: 1 }}>
@@ -264,12 +325,6 @@ export default function BookingScreen() {
                 </Text>
               </View>
             </View>
-            {addons.map((addon) => (
-              <View key={addon.label} style={styles.summaryLine}>
-                <Text style={styles.summaryLabel}>{addon.label}</Text>
-                <Text style={styles.summaryValue}>{addon.price} DT</Text>
-              </View>
-            ))}
             <View style={styles.summaryLine}>
               <Text style={styles.summaryLabel}>{selected.name}</Text>
               <Text style={styles.summaryValue}>{selected.price} DT</Text>
@@ -406,7 +461,13 @@ const styles = StyleSheet.create({
   },
   timeActive: { backgroundColor: colors.violet, borderColor: colors.violet },
   timeText: { fontFamily: fonts.bold, fontSize: 11, color: colors.ink },
-  discount: { fontFamily: fonts.bold, fontSize: 7, color: colors.mint, marginTop: 2 },
+  emptySlots: {
+    fontFamily: fonts.regular,
+    fontSize: 11,
+    color: colors.muted,
+    textAlign: 'center',
+    marginTop: 14,
+  },
   notice: {
     flexDirection: 'row',
     alignItems: 'center',

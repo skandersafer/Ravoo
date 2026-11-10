@@ -189,7 +189,7 @@ export default function FinancesScreen() {
       </View>
 
       <View style={styles.sectionHead}>
-        <Text style={styles.sectionTitle}>Payouts · Visa ···4521</Text>
+        <Text style={styles.sectionTitle}>Payouts</Text>
       </View>
 
       <View style={styles.list}>

@@ -19,7 +19,7 @@ export default function ProSetupScreen() {
   const [business, setBusiness] = useState(identity.shop || '')
   const [location, setLocation] = useState(identity.location || '')
   const [hours, setHours] = useState('Tue–Sun, 09:00–19:00')
-  const [service, setService] = useState('Signature fade · 45 min · 35 DT')
+  const [service, setService] = useState('')
   const [photo, setPhoto] = useState<string | null>(null)
 
   const pickPhoto = async () => {
@@ -49,9 +49,14 @@ export default function ProSetupScreen() {
   }
 
   const finish = () => {
+    const [rawName, , rawPrice] = service.split(' · ')
+    const firstService = rawName?.trim() || 'First look'
+    const firstPrice =
+      Number((rawPrice || '').replace(/[^\d.]/g, '')) || 0
+
     saveIdentity({
       ...identity,
-      name: identity.name || 'New pro',
+      name: identity.name || business.trim() || 'New pro',
       shop: business,
       location,
     })
@@ -63,8 +68,8 @@ export default function ProSetupScreen() {
           images: [photo],
           caption: 'First look on Ravoo.',
           album: 'Fades',
-          service: service.split(' · ')[0] || 'Signature fade',
-          price: 35,
+          service: firstService,
+          price: firstPrice,
           views: 0,
           saves: 0,
           bookings: 0,
@@ -141,7 +146,12 @@ export default function ProSetupScreen() {
       {step === 2 ? (
         <View style={{ gap: 12 }}>
           <Field label="WORKING HOURS" value={hours} onChangeText={setHours} />
-          <Field label="FIRST SERVICE" value={service} onChangeText={setService} />
+          <Field
+            label="FIRST SERVICE"
+            placeholder="e.g. Signature fade · 45 min · 35 DT"
+            value={service}
+            onChangeText={setService}
+          />
           <Pressable onPress={pickPhoto} style={styles.uploader}>
             {photo ? (
               <Image source={{ uri: photo }} style={styles.uploaderImage} />

@@ -7,7 +7,7 @@ import { Button, Icon, Stars } from '../../components/ui'
 import { fetchPortfolio, fetchProProfile, fetchReviews, fetchServices } from '../../lib/api'
 import { photos } from '../../lib/demo'
 import { useStore } from '../../lib/store'
-import { colors, fonts, radius, shadow, softShadow } from '../../lib/theme'
+import { colors, fonts, radius, softShadow } from '../../lib/theme'
 import type { PortfolioItem, Pro, Review, Service } from '../../lib/types'
 
 const TABS = ['Portfolio', 'Services', 'Reviews', 'About']

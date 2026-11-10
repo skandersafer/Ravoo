@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Screen } from '../../components/layout'
 import { Button, Field, Icon, Sheet, ToggleInline, type IconName } from '../../components/ui'
 import { useStore } from '../../lib/store'
-import { colors, fonts, radius, softShadow } from '../../lib/theme'
+import { colors, fonts, radius } from '../../lib/theme'
 import type { WorkingHours } from '../../lib/types'
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
@@ -43,6 +43,7 @@ export default function AvailabilityScreen() {
   )
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSchedule(fromWorkingHours(workingHours))
   }, [workingHours])
 

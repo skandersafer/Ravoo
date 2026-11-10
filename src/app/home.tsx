@@ -11,9 +11,10 @@ import {
 
 import { Screen } from '../components/layout'
 import { Icon, Stars } from '../components/ui'
+import { greeting } from '../lib/dates'
 import { photos } from '../lib/demo'
 import { useStore } from '../lib/store'
-import { colors, fonts, radius, shadow, softShadow } from '../lib/theme'
+import { colors, fonts, radius, softShadow } from '../lib/theme'
 
 const CATEGORIES = ['All', 'Barber', 'Onglerie', 'Mechanic', 'Spa']
 
@@ -57,7 +58,7 @@ export default function HomeScreen() {
     <Screen current="home" nav="client" topBar={false} contentStyle={{ padding: 18, paddingTop: 24 }}>
       <View style={styles.head}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.eyebrow}>GOOD MORNING</Text>
+          <Text style={styles.eyebrow}>{greeting()}</Text>
           <Text style={styles.greeting}>Ready for a refresh, {firstName}?</Text>
         </View>
         <Pressable style={styles.notification} onPress={() => go('appointments')}>

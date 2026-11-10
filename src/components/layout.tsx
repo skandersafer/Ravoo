@@ -13,7 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { ReactNode } from 'react'
 
-import { TITLES, ROUTES } from '../lib/nav'
+import { TITLES } from '../lib/nav'
 import { colors, fonts, radius, shadow, softShadow } from '../lib/theme'
 import type { Role, Screen as ScreenName } from '../lib/types'
 import { useStore } from '../lib/store'

@@ -10,6 +10,9 @@ import { colors, fonts, radius, softShadow } from '../../lib/theme'
 import type { Appt } from '../../lib/types'
 
 const SEGMENTS = ['All', 'VIP', 'New', 'Inactive'] as const
+
+/** Captured once per session so the client list stays pure while rendering. */
+const NOW = Date.now()
 type Segment = (typeof SEGMENTS)[number]
 
 type ClientRow = {
@@ -59,7 +62,7 @@ export default function ClientsScreen() {
         ? Math.max(
             0,
             Math.round(
-              (Date.now() - new Date(record.last_visit).getTime()) / 86_400_000,
+              (NOW - new Date(record.last_visit).getTime()) / 86_400_000,
             ),
           )
         : 0

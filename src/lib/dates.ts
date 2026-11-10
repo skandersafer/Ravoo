@@ -54,6 +54,14 @@ export const weekDays = weekDates.map(label)
 export const todayLabel = label(new Date())
 export const todayIndex = Math.max(0, weekDays.indexOf(todayLabel))
 
+/** Time-of-day greeting, e.g. "GOOD MORNING". */
+export const greeting = (date = new Date()) => {
+  const hour = date.getHours()
+  if (hour < 12) return 'GOOD MORNING'
+  if (hour < 18) return 'GOOD AFTERNOON'
+  return 'GOOD EVENING'
+}
+
 export const headerDate = (() => {
   const now = new Date()
   return `${LONG[(now.getDay() + 6) % 7].toUpperCase()}, ${MONTHS[
@@ -91,6 +99,19 @@ export const longDay = (day: string) => {
   const index = weekDays.indexOf(day)
   const date = index >= 0 ? weekDates[index] : new Date()
   return `${LONG[(date.getDay() + 6) % 7]}, ${MONTHS[date.getMonth()]} ${date.getDate()}`
+}
+
+/** "4:30 PM", "16:30" or "16:30:00" -> minutes since midnight (-1 when unparsable). */
+export const toMinutes = (time: string) => {
+  const match = time.trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?(?:\s*(AM|PM))?$/i)
+  if (!match) return -1
+  const [, rawHour, rawMinute, period] = match
+  let hour = Number(rawHour) % 24
+  if (period) {
+    if (/PM/i.test(period) && hour < 12) hour += 12
+    if (/AM/i.test(period) && hour === 12) hour = 0
+  }
+  return hour * 60 + Number(rawMinute)
 }
 
 /** "4:30 PM" -> "16:30" */
