@@ -12,6 +12,14 @@ create extension if not exists "uuid-ossp";
 -- 1. MISSING TABLES
 -- ------------------------------------------------------------------------------
 
+-- Profile columns the pro profile editor writes to.
+alter table public.pros add column if not exists owner_name text;
+alter table public.pros add column if not exists phone text;
+
+-- Working hours are upserted per pro/day.
+create unique index if not exists working_hours_pro_day_key
+  on public.working_hours (pro_id, day_of_week);
+
 create table if not exists public.clients (
   id uuid primary key default gen_random_uuid(),
   pro_id uuid not null references public.pros(id) on delete cascade,
@@ -106,40 +114,45 @@ end $$;
 -- ------------------------------------------------------------------------------
 
 insert into public.pros (
-  id, slug, business_name, profession, bio, address, city,
+  id, slug, business_name, owner_name, phone, profession, bio, address, city,
   latitude, longitude, is_paused, buffer_minutes, rating, review_count,
   avatar_url, cover_url
 ) values
   (
-    '11111111-1111-1111-1111-111111111111', 'sami-barber', 'Sami Barber Studio', 'Barber',
+    '11111111-1111-1111-1111-111111111111', 'sami-barber', 'Sami Barber Studio',
+    'Sami Ben Ali', '+216 20 111 222', 'Barber',
     'Master barber specializing in precision skin fades, beard sculpting, and modern classic cuts.',
     '14 Avenue Habib Bourguiba, Tunis', 'Tunis', 36.8065, 10.1815, false, 15, 4.90, 128,
     'https://images.unsplash.com/photo-1598524374912-6b0b0bab43dd?auto=format&fit=crop&w=500&q=85',
     'https://images.unsplash.com/photo-1503951914875-452162b0f3f1?auto=format&fit=crop&w=1200&q=85'
   ),
   (
-    '22222222-2222-2222-2222-222222222222', 'ines-onglerie', 'Ines Onglerie', 'Onglerie',
+    '22222222-2222-2222-2222-222222222222', 'ines-onglerie', 'Ines Onglerie',
+    'Ines Trabelsi', '+216 22 333 444', 'Onglerie',
     'Nail artist focused on clean structure, chrome finishes and long-lasting gel sets.',
     '12 Rue de la Liberté, La Marsa', 'La Marsa', 36.8782, 10.3247, false, 10, 4.80, 96,
     'https://images.unsplash.com/photo-1522337660859-02fbefca4702?auto=format&fit=crop&w=500&q=85',
     'https://images.unsplash.com/photo-1604654894610-df63bc536371?auto=format&fit=crop&w=1200&q=85'
   ),
   (
-    '33333333-3333-3333-3333-333333333333', 'barber-house-tunis', 'Barber House Tunis', 'Barber',
+    '33333333-3333-3333-3333-333333333333', 'barber-house-tunis', 'Barber House Tunis',
+    'Mehdi Khelifi', '+216 24 555 666', 'Barber',
     'A modern barbershop in the city centre. Walk-ins welcome, appointments preferred.',
     '8 Rue du Caire, Centre Urbain Nord, Tunis', 'Tunis', 36.8451, 10.2062, false, 10, 4.70, 214,
     'https://images.unsplash.com/photo-1621605815971-fbc98d665033?auto=format&fit=crop&w=500&q=85',
     'https://images.unsplash.com/photo-1585747860715-2ba37e788b70?auto=format&fit=crop&w=1200&q=85'
   ),
   (
-    '44444444-4444-4444-4444-444444444444', 'nails-by-nour', 'Nails by Nour', 'Onglerie',
+    '44444444-4444-4444-4444-444444444444', 'nails-by-nour', 'Nails by Nour',
+    'Nour Ben Youssef', '+216 26 777 888', 'Onglerie',
     'Soft gel extensions, nail art and spa pedicures in a calm private studio.',
     '3 Rue de Carthage, Carthage', 'Carthage', 36.8528, 10.3233, false, 5, 4.90, 74,
     'https://images.unsplash.com/photo-1607779097040-26e80aa78e66?auto=format&fit=crop&w=500&q=85',
     'https://images.unsplash.com/photo-1610992015732-2449b76344bc?auto=format&fit=crop&w=1200&q=85'
   ),
   (
-    '55555555-5555-5555-5555-555555555555', 'the-gentlemen-club', 'The Gentlemen Club', 'Barber',
+    '55555555-5555-5555-5555-555555555555', 'the-gentlemen-club', 'The Gentlemen Club',
+    'Karim Mansour', '+216 28 999 000', 'Barber',
     'Classic grooming, hot towel shaves and tailored cuts for men.',
     '21 Avenue de la République, La Marsa', 'La Marsa', 36.8841, 10.3259, false, 15, 4.60, 181,
     'https://images.unsplash.com/photo-1503443207922-dff7d543fd0e?auto=format&fit=crop&w=500&q=85',
@@ -147,6 +160,8 @@ insert into public.pros (
   )
 on conflict (slug) do update set
   business_name = excluded.business_name,
+  owner_name = excluded.owner_name,
+  phone = excluded.phone,
   profession = excluded.profession,
   bio = excluded.bio,
   address = excluded.address,

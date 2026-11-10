@@ -1,13 +1,14 @@
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createClient } from '@supabase/supabase-js'
+import { Platform } from 'react-native'
+import 'react-native-url-polyfill/auto'
 
 const envUrl =
-  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SUPABASE_URL) ||
-  (typeof process !== 'undefined' && process.env?.VITE_SUPABASE_URL) ||
+  process.env.EXPO_PUBLIC_SUPABASE_URL ||
   'https://eyzbhvsawmmckijhyaxk.supabase.co'
 
 const envKey =
-  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SUPABASE_ANON_KEY) ||
-  (typeof process !== 'undefined' && process.env?.VITE_SUPABASE_ANON_KEY) ||
+  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ||
   'sb_publishable_1GBmb6zSqFLTo-Ei8bQTvw_Wzs_FY2t'
 
 const cleanUrl = envUrl.replace(/\/rest\/v1\/?$/, '').replace(/\/+$/, '')
@@ -19,9 +20,12 @@ export const supabase = createClient(
   envKey || 'placeholder-anon-key',
   {
     auth: {
+      storage: AsyncStorage,
       persistSession: true,
       autoRefreshToken: true,
-      detectSessionInUrl: true,
+      // Deep-link session detection is handled by the auth-callback screen.
+      detectSessionInUrl: Platform.OS === 'web',
+      flowType: Platform.OS === 'web' ? 'implicit' : 'pkce',
     },
-  }
+  },
 )

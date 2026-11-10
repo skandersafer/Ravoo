@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-pnpm run dev
+# Expo serves the web app through Metro. Default to 8081 but honour PORT when
+# the harness provides one.
+exec npx expo start --web --port "${PORT:-8081}"

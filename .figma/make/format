@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-pnpm run format -- "$@"
+# No formatter is configured for this project yet. Linting is `npx expo lint`.
+echo "Ravoo has no format script; run 'npx expo lint' instead."

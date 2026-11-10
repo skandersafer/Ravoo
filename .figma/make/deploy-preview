@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# Build in development mode to emit sourcemaps.
-pnpm run build --mode development
+# Expo web export with development mode so Metro emits sourcemaps.
+npx expo export --platform web --output-dir dist --dev
 figma make deploy-preview --build-dir dist

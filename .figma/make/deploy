@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
 set -euo pipefail
-pnpm run build
+npx expo export --platform web --output-dir dist
 figma make deploy --build-dir dist
