@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   ActivityIndicator,
   Image,
@@ -20,6 +21,7 @@ import {
 import { colors, common, fonts, radius, shadow, softShadow, type } from '../lib/theme'
 
 export type IconName =
+  | 'chat'
   | 'search'
   | 'bell'
   | 'calendar'
@@ -74,6 +76,7 @@ export type IconName =
   | 'pause'
 
 const ICONS: Record<IconName, keyof typeof Ionicons.glyphMap> = {
+  chat: 'chatbubble-ellipses-outline',
   search: 'search-outline',
   bell: 'notifications-outline',
   calendar: 'calendar-outline',
@@ -370,12 +373,20 @@ export function Sheet({
   maxHeight?: ViewStyle['maxHeight']
   style?: StyleProp<ViewStyle>
 }) {
+  const insets = useSafeAreaInsets()
+
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={styles.sheetWrap} pointerEvents="box-none">
-          <View style={[styles.sheet, { maxHeight }, style]}>
+          <View
+            style={[
+              styles.sheet,
+              { maxHeight, paddingBottom: Math.max(26, insets.bottom + 16) },
+              style,
+            ]}
+          >
             <View style={styles.handle} />
             {children}
           </View>
@@ -610,8 +621,9 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(15,15,20,0.48)',
     justifyContent: 'flex-end',
+    alignItems: 'center',
   },
-  sheetWrap: { width: '100%', maxWidth: 420, alignSelf: 'center' },
+  sheetWrap: { width: '100%', maxWidth: 540, alignSelf: 'center' },
   sheet: {
     backgroundColor: colors.canvas,
     borderTopLeftRadius: 25,

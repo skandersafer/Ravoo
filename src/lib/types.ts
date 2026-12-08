@@ -164,6 +164,7 @@ export type Identity = {
   phone: string
   location: string
   bio: string
+  avatar?: string
 }
 
 export type Expense = {

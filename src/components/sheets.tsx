@@ -2,6 +2,7 @@ import * as ImagePicker from 'expo-image-picker'
 import { useEffect, useState } from 'react'
 import {
   Image,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -16,7 +17,7 @@ import { agendaHours, statusFlow, statusSteps } from '../lib/demo'
 import { todayIndex, weekDays } from '../lib/dates'
 import { useStore } from '../lib/store'
 import { colors, fonts, radius, softShadow } from '../lib/theme'
-import type { Appt, ClientData, PortfolioItem, Service } from '../lib/types'
+import type { Appt, ClientData, PortfolioItem, Review, Service } from '../lib/types'
 import {
   Avatar,
   Button,
@@ -335,6 +336,7 @@ export function ApptSheet({
   onEdit: (appt: Appt) => void
 }) {
   const { upsertAppt, showToast } = useStore()
+  const [messageOpen, setMessageOpen] = useState(false)
   if (!appt) return null
 
   const block = appt.kind === 'block'
@@ -395,6 +397,17 @@ export function ApptSheet({
           </View>
         ) : null}
 
+        {!block ? (
+          <Button
+            label="Message client"
+            variant="soft"
+            small
+            icon="mail"
+            style={{ marginVertical: 8 }}
+            onPress={() => setMessageOpen(true)}
+          />
+        ) : null}
+
         {open && next && !block ? (
           <Button
             label={next[1]}
@@ -442,6 +455,14 @@ export function ApptSheet({
           <Button label="Close" variant="soft" wide onPress={onClose} />
         )}
       </ScrollView>
+
+      <MessageSheet
+        visible={messageOpen}
+        onClose={() => setMessageOpen(false)}
+        recipientName={appt.client}
+        subtitle={`${appt.service} · ${appt.day} at ${appt.time}`}
+        isPro={true}
+      />
     </Sheet>
   )
 }
@@ -918,16 +939,29 @@ export function PortfolioEditorSheet({
 }) {
   const { portfolio, services, savePortfolio, showToast } = useStore()
   const isNew = !item
-  const [draft, setDraft] = useState<PortfolioItem | null>(item)
+
+  const createBlank = (): PortfolioItem => ({
+    id: `new-${Date.now()}`,
+    image: '',
+    images: [],
+    caption: '',
+    album: services[0]?.name ?? 'Work',
+    service: services[0]?.name ?? '',
+    price: services[0]?.price ?? 35,
+    views: 0,
+    saves: 0,
+    bookings: 0,
+  })
+
+  const [draft, setDraft] = useState<PortfolioItem>(() => (item ? { ...item } : createBlank()))
   const [picking, setPicking] = useState(false)
 
   useEffect(() => {
     if (!visible) return
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setDraft(item)
+    setDraft(item ? { ...item } : createBlank())
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, item])
-
-  const current = draft ?? item
 
   const pickImage = async () => {
     if (picking) return
@@ -942,7 +976,7 @@ export function PortfolioEditorSheet({
       }
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        quality: 0.5,
+        quality: 0.6,
         base64: true,
       })
       if (result.canceled || !result.assets?.[0]) return
@@ -950,11 +984,12 @@ export function PortfolioEditorSheet({
       const uri = asset.base64
         ? `data:${asset.mimeType || 'image/jpeg'};base64,${asset.base64}`
         : asset.uri
-      setDraft((prev) =>
-        prev
-          ? { ...prev, image: uri, images: [uri, ...prev.images.filter((image) => image !== prev.image)] }
-          : prev,
-      )
+
+      setDraft((prev) => ({
+        ...prev,
+        image: uri,
+        images: [uri, ...(prev.images || []).filter((image) => image !== uri)],
+      }))
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Could not open your photos')
     } finally {
@@ -962,35 +997,18 @@ export function PortfolioEditorSheet({
     }
   }
 
-  const startNew = (): PortfolioItem => ({
-    id: 'new',
-    image: portfolio[0]?.image ?? '',
-    images: [],
-    caption: '',
-    album: services[0]?.name ?? 'Work',
-    service: services[0]?.name ?? '',
-    price: services[0]?.price ?? 0,
-    views: 0,
-    saves: 0,
-    bookings: 0,
-  })
-
-  const working = current ?? (isNew ? startNew() : null)
-
   const save = () => {
-    if (!working || !working.image) {
+    if (!draft.image) {
       showToast('Add a photo first')
       return
     }
-    const next = portfolio.some((entry) => entry.id === working.id)
-      ? portfolio.map((entry) => (entry.id === working.id ? working : entry))
-      : [working, ...portfolio]
+    const next = portfolio.some((entry) => entry.id === draft.id)
+      ? portfolio.map((entry) => (entry.id === draft.id ? draft : entry))
+      : [draft, ...portfolio]
     savePortfolio(next)
     showToast(isNew ? 'Work added to your portfolio' : 'Portfolio updated')
     onClose()
   }
-
-  if (!working) return null
 
   return (
     <Sheet visible={visible} onClose={onClose} maxHeight="94%">
@@ -1000,59 +1018,80 @@ export function PortfolioEditorSheet({
             <Text style={styles.sheetTitle}>{isNew ? 'Add work' : 'Edit work'}</Text>
             <Text style={styles.sheetSub}>Show clients the detail behind your craft.</Text>
           </View>
-          <Pressable onPress={onClose}>
-            <Text style={styles.removeText}>Close</Text>
+          <Pressable onPress={onClose} style={styles.sheetCloseBtn}>
+            <Icon name="close" size={16} color={colors.ink} />
           </Pressable>
         </View>
 
-        <Pressable onPress={pickImage} style={styles.uploader}>
-          {working.image ? <Image source={{ uri: working.image }} style={styles.uploaderImage} /> : null}
-          <View style={styles.uploadPill}>
-            <Icon name="camera" size={15} color={colors.ink} />
-            <Text style={styles.uploadText}>{working.image ? 'Change photo' : 'Add photo'}</Text>
-          </View>
+        <Pressable
+          onPress={pickImage}
+          style={[styles.uploader, draft.image ? styles.uploaderFilled : styles.uploaderEmpty]}
+        >
+          {draft.image ? (
+            <>
+              <Image
+                source={{ uri: draft.image }}
+                style={styles.uploaderImage}
+                resizeMode="cover"
+              />
+              <View style={styles.uploadPill}>
+                <Icon name="camera" size={14} color={colors.white} />
+                <Text style={styles.uploadText}>Change photo</Text>
+              </View>
+            </>
+          ) : (
+            <View style={styles.uploaderEmptyContent}>
+              <View style={styles.uploaderIconCircle}>
+                <Icon name="camera" size={24} color={colors.violet} />
+              </View>
+              <Text style={styles.uploaderEmptyTitle}>Add photo</Text>
+              <Text style={styles.uploaderEmptySub}>Tap to pick from your gallery</Text>
+            </View>
+          )}
         </Pressable>
 
-        <View style={styles.performance}>
-          {[
-            ['VIEWS', working.views],
-            ['SAVES', working.saves],
-            ['BOOKINGS', working.bookings],
-          ].map(([label, value]) => (
-            <View key={String(label)} style={styles.performanceItem}>
-              <Text style={styles.performanceValue}>{value}</Text>
-              <Text style={styles.performanceLabel}>{label}</Text>
-            </View>
-          ))}
-        </View>
+        {!isNew ? (
+          <View style={styles.performance}>
+            {[
+              ['VIEWS', draft.views],
+              ['SAVES', draft.saves],
+              ['BOOKINGS', draft.bookings],
+            ].map(([label, value]) => (
+              <View key={String(label)} style={styles.performanceItem}>
+                <Text style={styles.performanceValue}>{value}</Text>
+                <Text style={styles.performanceLabel}>{label}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
 
         <View style={{ gap: 10 }}>
           <Field
             label="CAPTION"
-            value={working.caption}
-            onChangeText={(caption) => setDraft({ ...working, caption })}
+            value={draft.caption}
+            onChangeText={(caption) => setDraft((prev) => ({ ...prev, caption }))}
             multiline
             style={{ minHeight: 68, textAlignVertical: 'top' }}
           />
           <Field
             label="ALBUM"
-            value={working.album}
-            onChangeText={(album) => setDraft({ ...working, album })}
+            value={draft.album}
+            onChangeText={(album) => setDraft((prev) => ({ ...prev, album }))}
           />
           <View style={styles.formRow}>
             <View style={{ flex: 1 }}>
               <Field
                 label="SERVICE"
-                value={working.service}
-                onChangeText={(service) => setDraft({ ...working, service })}
+                value={draft.service}
+                onChangeText={(service) => setDraft((prev) => ({ ...prev, service }))}
               />
             </View>
             <View style={{ flex: 1 }}>
               <Field
                 label="PRICE (DT)"
-                value={String(working.price)}
+                value={String(draft.price)}
                 keyboardType="number-pad"
-                onChangeText={(price) => setDraft({ ...working, price: Number(price) || 0 })}
+                onChangeText={(price) => setDraft((prev) => ({ ...prev, price: Number(price) || 0 }))}
               />
             </View>
           </View>
@@ -1119,6 +1158,282 @@ export function QuickHoursSheet({
   )
 }
 
+/* -------------------------------------------------------------------------- */
+/*  Message Sheet (Contact client or pro)                                     */
+/* -------------------------------------------------------------------------- */
+
+export function MessageSheet({
+  visible,
+  onClose,
+  recipientName,
+  recipientPhone,
+  recipientAvatar,
+  subtitle,
+  isPro = false,
+  initialText = '',
+}: {
+  visible: boolean
+  onClose: () => void
+  recipientName: string
+  recipientPhone?: string
+  recipientAvatar?: string
+  subtitle?: string
+  isPro?: boolean
+  initialText?: string
+}) {
+  const { showToast } = useStore()
+  const [text, setText] = useState(initialText)
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (visible) setText(initialText)
+  }, [visible, initialText])
+
+  const chips = isPro
+    ? [
+        'Your appointment is confirmed! 👍',
+        'Running 5 minutes behind, sorry! ⏳',
+        'Ready for your session! ✂️',
+        'Please call when you arrive 🚗',
+      ]
+    : [
+        'Running 5 minutes late 🏃',
+        'Can we push back 15 min? ⏰',
+        'Is there parking nearby? 🚗',
+        'I’m right outside! 👋',
+      ]
+
+  const cleanPhone = (recipientPhone || '').replace(/[^0-9+]/g, '')
+
+  const handleCall = () => {
+    if (!cleanPhone) {
+      showToast('No phone number on file')
+      return
+    }
+    Linking.openURL(`tel:${cleanPhone}`).catch(() => {
+      showToast('Could not open phone dialer')
+    })
+  }
+
+  const handleSms = () => {
+    if (!cleanPhone) {
+      showToast('No phone number on file')
+      return
+    }
+    const separator = Platform.OS === 'ios' ? '&' : '?'
+    const bodyParam = text ? `${separator}body=${encodeURIComponent(text)}` : ''
+    Linking.openURL(`sms:${cleanPhone}${bodyParam}`).catch(() => {
+      showToast('Could not open SMS')
+    })
+  }
+
+  const handleWhatsApp = () => {
+    if (!cleanPhone) {
+      showToast('No phone number on file')
+      return
+    }
+    const intl = cleanPhone.startsWith('+') ? cleanPhone.slice(1) : cleanPhone
+    const textParam = text ? `?text=${encodeURIComponent(text)}` : ''
+    Linking.openURL(`https://wa.me/${intl}${textParam}`).catch(() => {
+      showToast('Could not open WhatsApp')
+    })
+  }
+
+  const handleSendInApp = () => {
+    if (!text.trim()) {
+      showToast('Type a message first')
+      return
+    }
+    showToast(`Message sent to ${recipientName}`)
+    setText('')
+    onClose()
+  }
+
+  return (
+    <Sheet visible={visible} onClose={onClose} maxHeight="86%">
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <View style={styles.msgHead}>
+          {recipientAvatar ? (
+            <Image source={{ uri: recipientAvatar }} style={styles.msgAvatar} />
+          ) : (
+            <Avatar name={recipientName} size={46} radiusValue={16} />
+          )}
+          <View style={{ flex: 1 }}>
+            <Text style={styles.msgRecipient} numberOfLines={1}>
+              {recipientName}
+            </Text>
+            <Text style={styles.msgSub} numberOfLines={1}>
+              {subtitle || (recipientPhone ? recipientPhone : 'Direct message')}
+            </Text>
+          </View>
+          <Pressable onPress={onClose} style={styles.sheetCloseBtn}>
+            <Icon name="close" size={16} color={colors.ink} />
+          </Pressable>
+        </View>
+
+        {cleanPhone ? (
+          <View style={styles.msgQuickChannels}>
+            <Pressable style={styles.msgChannelBtn} onPress={handleCall}>
+              <Icon name="phone" size={16} color={colors.violet} />
+              <Text style={styles.msgChannelText}>Call</Text>
+            </Pressable>
+            <Pressable style={styles.msgChannelBtn} onPress={handleSms}>
+              <Icon name="mail" size={16} color={colors.violet} />
+              <Text style={styles.msgChannelText}>SMS</Text>
+            </Pressable>
+            <Pressable style={[styles.msgChannelBtn, styles.msgChannelWa]} onPress={handleWhatsApp}>
+              <Icon name="megaphone" size={16} color="#128C7E" />
+              <Text style={[styles.msgChannelText, { color: '#128C7E' }]}>WhatsApp</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        <Text style={styles.label}>QUICK TEMPLATES</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 6 }}>
+          <View style={{ flexDirection: 'row', gap: 6 }}>
+            {chips.map((chip) => (
+              <Pressable
+                key={chip}
+                onPress={() => setText(chip)}
+                style={[styles.msgChip, text === chip && styles.msgChipActive]}
+              >
+                <Text style={[styles.msgChipText, text === chip && styles.msgChipTextActive]}>
+                  {chip}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </ScrollView>
+
+        <View style={{ marginTop: 12 }}>
+          <Field
+            label="YOUR MESSAGE"
+            placeholder={`Say something to ${recipientName.split(' ')[0]}…`}
+            value={text}
+            onChangeText={setText}
+            multiline
+            style={{ minHeight: 90, textAlignVertical: 'top' }}
+          />
+        </View>
+
+        <View style={styles.sheetActions}>
+          <Button label="Cancel" variant="soft" small style={{ flex: 1 }} onPress={onClose} />
+          <Button label="Send message" small style={{ flex: 1.5 }} onPress={handleSendInApp} />
+        </View>
+      </ScrollView>
+    </Sheet>
+  )
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Review Sheet (Rate and review a pro)                                      */
+/* -------------------------------------------------------------------------- */
+
+export function ReviewSheet({
+  visible,
+  onClose,
+  proId,
+  proName,
+  proAvatar,
+  serviceName,
+  onSubmitted,
+}: {
+  visible: boolean
+  onClose: () => void
+  proId: string
+  proName: string
+  proAvatar?: string
+  serviceName?: string
+  onSubmitted?: (review: Review) => void
+}) {
+  const { addReview, clientData, currentUser, showToast } = useStore()
+  const [rating, setRating] = useState(5)
+  const [comment, setComment] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+
+  const clientName = clientData.name || currentUser?.fullName || 'Client'
+  const labels = ['', 'Poor', 'Fair', 'Good', 'Very good', 'Excellent! 🌟']
+
+  const handleSubmit = async () => {
+    if (!comment.trim()) {
+      showToast('Please add a comment about your visit')
+      return
+    }
+    setSubmitting(true)
+    const created = await addReview(proId, {
+      client_name: clientName,
+      rating,
+      comment: comment.trim(),
+    })
+    setSubmitting(false)
+    if (created) {
+      if (onSubmitted) onSubmitted(created)
+      setComment('')
+      onClose()
+    }
+  }
+
+  return (
+    <Sheet visible={visible} onClose={onClose} maxHeight="86%">
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <View style={styles.msgHead}>
+          {proAvatar ? (
+            <Image source={{ uri: proAvatar }} style={styles.msgAvatar} />
+          ) : (
+            <Avatar name={proName} size={46} radiusValue={16} />
+          )}
+          <View style={{ flex: 1 }}>
+            <Text style={styles.msgRecipient}>Rate your visit</Text>
+            <Text style={styles.msgSub}>
+              {serviceName ? `${serviceName} with ${proName}` : proName}
+            </Text>
+          </View>
+          <Pressable onPress={onClose} style={styles.sheetCloseBtn}>
+            <Icon name="close" size={16} color={colors.ink} />
+          </Pressable>
+        </View>
+
+        <View style={styles.reviewStarsWrap}>
+          <View style={{ flexDirection: 'row', gap: 10, justifyContent: 'center', marginVertical: 12 }}>
+            {[1, 2, 3, 4, 5].map((star) => (
+              <Pressable key={star} onPress={() => setRating(star)} hitSlop={8}>
+                <Icon
+                  name="star"
+                  size={36}
+                  color={star <= rating ? '#FFB800' : '#E0DEE8'}
+                />
+              </Pressable>
+            ))}
+          </View>
+          <Text style={styles.reviewScoreLabel}>{labels[rating]}</Text>
+        </View>
+
+        <View style={{ marginTop: 14 }}>
+          <Field
+            label="YOUR REVIEW"
+            placeholder="How was the haircut, style, cleanliness and welcome? Share your experience with the community…"
+            value={comment}
+            onChangeText={setComment}
+            multiline
+            style={{ minHeight: 90, textAlignVertical: 'top' }}
+          />
+        </View>
+
+        <View style={styles.sheetActions}>
+          <Button label="Cancel" variant="soft" small style={{ flex: 1 }} onPress={onClose} />
+          <Button
+            label="Submit review"
+            small
+            loading={submitting}
+            style={{ flex: 1.5 }}
+            onPress={handleSubmit}
+          />
+        </View>
+      </ScrollView>
+    </Sheet>
+  )
+}
+
 const styles = StyleSheet.create({
   loginTabs: { flexDirection: 'row', gap: 8, marginBottom: 16 },
   sheetTitle: { fontFamily: fonts.extrabold, fontSize: 22, letterSpacing: -0.5, color: colors.ink },
@@ -1167,11 +1482,68 @@ const styles = StyleSheet.create({
   language: { flex: 1, height: 70, borderRadius: 14, backgroundColor: colors.white, borderWidth: 1.5, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
   languageActive: { borderColor: colors.violet, backgroundColor: colors.violetSoft },
   languageText: { fontFamily: fonts.extrabold, fontSize: 15, color: colors.ink },
-  editorHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 12 },
-  uploader: { height: 230, borderRadius: 18, overflow: 'hidden', backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
+  editorHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 14 },
+  sheetCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#EFEFF4',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  uploader: {
+    borderRadius: 20,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  uploaderEmpty: {
+    height: 160,
+    backgroundColor: '#FAF9FC',
+    borderWidth: 2,
+    borderColor: '#E7E4EF',
+    borderStyle: 'dashed',
+  },
+  uploaderFilled: {
+    height: 200,
+    backgroundColor: colors.ink,
+  },
+  uploaderEmptyContent: {
+    alignItems: 'center',
+    gap: 6,
+  },
+  uploaderIconCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.violetSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  uploaderEmptyTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 13,
+    color: colors.ink,
+  },
+  uploaderEmptySub: {
+    fontFamily: fonts.medium,
+    fontSize: 10,
+    color: colors.muted,
+  },
   uploaderImage: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, width: '100%', height: '100%' },
-  uploadPill: { position: 'absolute', bottom: 14, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.white, paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.pill },
-  uploadText: { fontFamily: fonts.extrabold, fontSize: 9, color: colors.ink },
+  uploadPill: {
+    position: 'absolute',
+    bottom: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(15,15,20,0.72)',
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    borderRadius: radius.pill,
+  },
+  uploadText: { fontFamily: fonts.bold, fontSize: 10, color: colors.white },
   performance: { flexDirection: 'row', backgroundColor: colors.white, borderRadius: 14, paddingVertical: 12, marginVertical: 10 },
   performanceItem: { flex: 1, alignItems: 'center', borderRightWidth: 1, borderRightColor: colors.line },
   performanceValue: { fontFamily: fonts.extrabold, fontSize: 13, color: colors.ink },
@@ -1179,4 +1551,34 @@ const styles = StyleSheet.create({
   hoursGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 14 },
   hourChip: { backgroundColor: colors.white, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7, ...softShadow },
   hourText: { fontFamily: fonts.bold, fontSize: 9, color: colors.ink },
+  msgHead: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 },
+  msgAvatar: { width: 46, height: 46, borderRadius: 16 },
+  msgRecipient: { fontFamily: fonts.extrabold, fontSize: 16, color: colors.ink },
+  msgSub: { fontFamily: fonts.regular, fontSize: 10, color: colors.muted, marginTop: 2 },
+  msgQuickChannels: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  msgChannelBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: colors.violetSoft,
+    paddingVertical: 10,
+    borderRadius: radius.md,
+  },
+  msgChannelWa: { backgroundColor: '#E8F8F5' },
+  msgChannelText: { fontFamily: fonts.bold, fontSize: 11, color: colors.violet },
+  msgChip: {
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.line,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radius.pill,
+  },
+  msgChipActive: { backgroundColor: colors.ink, borderColor: colors.ink },
+  msgChipText: { fontFamily: fonts.medium, fontSize: 10, color: colors.ink },
+  msgChipTextActive: { color: colors.white },
+  reviewStarsWrap: { alignItems: 'center', backgroundColor: colors.white, borderRadius: radius.lg, paddingVertical: 14, ...softShadow },
+  reviewScoreLabel: { fontFamily: fonts.bold, fontSize: 12, color: colors.ink, marginTop: 4 },
 })

@@ -1,8 +1,9 @@
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect, useMemo, useState } from 'react'
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native'
 
 import { Screen } from '../../components/layout'
+import { MessageSheet, ReviewSheet } from '../../components/sheets'
 import { Button, Icon, Stars } from '../../components/ui'
 import { fetchPortfolio, fetchProProfile, fetchReviews, fetchServices } from '../../lib/api'
 import { photos } from '../../lib/demo'
@@ -14,10 +15,14 @@ const TABS = ['Portfolio', 'Services', 'Reviews', 'About']
 
 export default function ProProfileScreen() {
   const { slug } = useLocalSearchParams<{ slug?: string }>()
-  const { go, requestAuth } = useStore()
+  const { go, showToast } = useStore()
   const router = useRouter()
   const [tab, setTab] = useState('Portfolio')
   const [locationOpen, setLocationOpen] = useState(false)
+  const [messageOpen, setMessageOpen] = useState(false)
+  const [reviewOpen, setReviewOpen] = useState(false)
+  const [isFollowing, setIsFollowing] = useState(false)
+  const [isFavorite, setIsFavorite] = useState(false)
   const [pro, setPro] = useState<Pro | null>(null)
   const [services, setServices] = useState<Service[]>([])
   const [portfolio, setPortfolio] = useState<PortfolioItem[]>([])
@@ -88,7 +93,7 @@ export default function ProProfileScreen() {
             label="Book now"
             icon="arrow"
             style={{ minWidth: 200 }}
-            onPress={() => requestAuth('booking')}
+            onPress={() => router.push(`/book/${pro.slug}`)}
           />
         </View>
       }
@@ -101,8 +106,15 @@ export default function ProProfileScreen() {
         >
           <Icon name="back" size={22} />
         </Pressable>
-        <Pressable style={[styles.floating, { right: 18 }]} onPress={() => requestAuth('pro')}>
-          <Icon name="heart" size={22} />
+        <Pressable
+          style={[styles.floating, { right: 18 }]}
+          onPress={() => {
+            const next = !isFavorite
+            setIsFavorite(next)
+            showToast(next ? 'Added to favorites' : 'Removed from favorites')
+          }}
+        >
+          <Icon name="heart" size={22} color={isFavorite ? colors.coral : colors.ink} />
         </Pressable>
       </View>
 
@@ -120,7 +132,38 @@ export default function ProProfileScreen() {
               @{pro.slug} · {pro.profession}
             </Text>
           </View>
-          <Button label="Follow" variant="soft" small />
+          <Button
+            label={isFollowing ? 'Following ✓' : 'Follow'}
+            variant={isFollowing ? 'primary' : 'soft'}
+            small
+            onPress={() => {
+              const next = !isFollowing
+              setIsFollowing(next)
+              showToast(next ? `Following @${pro.slug}` : `Unfollowed @${pro.slug}`)
+            }}
+          />
+        </View>
+
+        <View style={styles.contactBar}>
+          <Button
+            label="Message"
+            variant="soft"
+            icon="chat"
+            small
+            style={{ flex: 1 }}
+            onPress={() => setMessageOpen(true)}
+          />
+          <Button
+            label="Call"
+            variant="ghost"
+            icon="phone"
+            small
+            style={{ flex: 1 }}
+            onPress={() => {
+              const phone = pro.phone || '+21698123456'
+              void Linking.openURL(`tel:${phone}`)
+            }}
+          />
         </View>
 
         <View style={styles.stats}>
@@ -168,7 +211,15 @@ export default function ProProfileScreen() {
           </Pressable>
         </View>
         {locationOpen ? (
-          <Button label="Get directions" variant="soft" style={{ marginTop: 8 }} />
+          <Button
+            label="Get directions"
+            variant="soft"
+            style={{ marginTop: 8 }}
+            onPress={() => {
+              const query = encodeURIComponent(`${pro.address || pro.business_name}, ${pro.city}`)
+              void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${query}`)
+            }}
+          />
         ) : null}
 
         <View style={styles.tabs}>
@@ -191,7 +242,10 @@ export default function ProProfileScreen() {
                 <Pressable
                   key={String(item.id)}
                   style={[styles.gridItem, { height: index === 0 ? 246 : 120 }]}
-                  onPress={() => requestAuth('booking')}
+                  onPress={() => {
+                    const target = item.service ? `?service=${encodeURIComponent(item.service)}` : ''
+                    router.push(`/book/${pro.slug}${target}`)
+                  }}
                 >
                   <Image source={{ uri: item.image }} style={styles.gridImage} />
                   {index === 0 ? (
@@ -225,7 +279,9 @@ export default function ProProfileScreen() {
                     label="Add"
                     variant="soft"
                     small
-                    onPress={() => requestAuth('booking')}
+                    onPress={() => {
+                      router.push(`/book/${pro.slug}?service=${encodeURIComponent(service.name)}`)
+                    }}
                   />
                 </View>
               ))
@@ -235,12 +291,22 @@ export default function ProProfileScreen() {
 
         {tab === 'Reviews' ? (
           <View style={styles.panel}>
-            <Text style={styles.bigScore}>{average.toFixed(1)}</Text>
-            <Stars score={average.toFixed(1)} />
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <View>
+                <Text style={styles.bigScore}>{average.toFixed(1)}</Text>
+                <Stars score={average.toFixed(1)} />
+              </View>
+              <Button
+                label="Write a review"
+                variant="soft"
+                small
+                onPress={() => setReviewOpen(true)}
+              />
+            </View>
             <Text style={styles.reviewTitle}>
               {reviews.length > 0 ? `Based on ${reviews.length} reviews` : 'No reviews yet'}
             </Text>
-            {reviews.slice(0, 3).map((review) => (
+            {reviews.map((review) => (
               <View key={review.id} style={{ marginTop: 14 }}>
                 <Stars score={String(review.rating)} />
                 <Text style={styles.quote}>{review.comment}</Text>
@@ -265,6 +331,26 @@ export default function ProProfileScreen() {
           </View>
         ) : null}
       </View>
+
+      <MessageSheet
+        visible={messageOpen}
+        onClose={() => setMessageOpen(false)}
+        recipientName={pro.owner_name || pro.business_name}
+        recipientPhone={pro.phone || undefined}
+        recipientAvatar={avatar}
+        isPro={false}
+      />
+
+      <ReviewSheet
+        visible={reviewOpen}
+        onClose={() => setReviewOpen(false)}
+        proId={pro.id}
+        proName={pro.owner_name || pro.business_name}
+        proAvatar={avatar}
+        onSubmitted={(newReview: Review) => {
+          setReviews((prev) => [newReview, ...prev])
+        }}
+      />
     </Screen>
   )
 }
@@ -296,6 +382,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 24,
   },
   identity: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 18 },
+  contactBar: { flexDirection: 'row', gap: 8, marginTop: 12 },
   avatar: {
     width: 62,
     height: 62,

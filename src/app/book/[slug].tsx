@@ -26,7 +26,7 @@ import { colors, fonts, shadow, softShadow } from '../../lib/theme'
 import type { Appt, Pro, Service, WorkingHours } from '../../lib/types'
 
 export default function BookingScreen() {
-  const { slug } = useLocalSearchParams<{ slug?: string }>()
+  const { slug, service: queryService } = useLocalSearchParams<{ slug?: string; service?: string }>()
   const { services: storeServices, book, showToast, clientData } = useStore()
   const router = useRouter()
   const [pro, setPro] = useState<Pro | null>(null)
@@ -34,7 +34,9 @@ export default function BookingScreen() {
   const [hours, setHours] = useState<WorkingHours[]>([])
   const [booked, setBooked] = useState<Appt[]>([])
   const [step, setStep] = useState(1)
-  const [serviceName, setServiceName] = useState('')
+  const [serviceName, setServiceName] = useState(
+    queryService ? decodeURIComponent(queryService) : '',
+  )
   const [day, setDay] = useState(weekDays[todayIndex] ?? weekDays[0])
   const [pickedTime, setPickedTime] = useState('')
   const [note, setNote] = useState('')

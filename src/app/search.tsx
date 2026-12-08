@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useMemo, useState } from 'react'
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 
 import { Screen } from '../components/layout'
 import { Button, Chip, Icon, Sheet, Stars, Toggle } from '../components/ui'
@@ -36,9 +36,11 @@ export default function SearchScreenView() {
   const [mapView, setMapView] = useState(view === 'map')
   const [selectedPin, setSelectedPin] = useState(0)
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const [query, setQuery] = useState('')
   const [category, setCategory] = useState('All')
   const [availableToday, setAvailableToday] = useState(false)
   const [nearby, setNearby] = useState(false)
+  const [topRated, setTopRated] = useState(false)
 
   const results = useMemo(
     () =>
@@ -62,12 +64,21 @@ export default function SearchScreenView() {
     [pros],
   )
 
-  const filtered = results.filter(
-    (item) =>
+  const filtered = results.filter((item) => {
+    const q = query.trim().toLowerCase()
+    const matchesQuery =
+      !q ||
+      item.name.toLowerCase().includes(q) ||
+      item.type.toLowerCase().includes(q) ||
+      item.place.toLowerCase().includes(q)
+    return (
+      matchesQuery &&
       (category === 'All' || item.type === category) &&
       (!nearby || (item.distance != null && item.distance < 3)) &&
-      (!availableToday || !item.paused),
-  )
+      (!availableToday || !item.paused) &&
+      (!topRated || item.rating >= 4.8)
+    )
+  })
   const displayed = myProsOnly ? filtered.slice(0, 4) : filtered
   const active = displayed[selectedPin] ?? displayed[0]
 
@@ -90,10 +101,21 @@ export default function SearchScreenView() {
         </View>
       ) : null}
 
-      <Pressable style={styles.searchBox} onPress={() => router.push('/search')}>
+      <View style={styles.searchBox}>
         <Icon name="search" size={20} color={colors.muted} />
-        <Text style={styles.searchText}>Search service, pro or city</Text>
-      </Pressable>
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search service, pro or city"
+          placeholderTextColor={colors.muted}
+          style={styles.searchInput}
+        />
+        {query ? (
+          <Pressable onPress={() => setQuery('')} hitSlop={8}>
+            <Icon name="back" size={16} color={colors.muted} />
+          </Pressable>
+        ) : null}
+      </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
         <Chip
@@ -102,7 +124,14 @@ export default function SearchScreenView() {
           onPress={() => setFiltersOpen(true)}
         />
         <Chip label="Available today" active={availableToday} onPress={() => setAvailableToday(!availableToday)} />
-        <Chip label="4.8+" />
+        <Chip
+          label="4.8+"
+          active={topRated}
+          onPress={() => {
+            setTopRated(!topRated)
+            setSelectedPin(0)
+          }}
+        />
         <Chip
           label="Nearby"
           active={nearby}
@@ -197,7 +226,7 @@ export default function SearchScreenView() {
         <Text style={styles.sheetTitle}>Filter professionals</Text>
         <Text style={styles.filterLabel}>CATEGORY</Text>
         <View style={styles.filterRow}>
-          {['All', 'Barber', 'Onglerie'].map((option) => (
+          {['All', 'Barber', 'Onglerie', 'Mechanic', 'Spa'].map((option) => (
             <Pressable
               key={option}
               onPress={() => {
@@ -240,6 +269,9 @@ export default function SearchScreenView() {
               setCategory('All')
               setAvailableToday(false)
               setNearby(false)
+              setTopRated(false)
+              setQuery('')
+              setSelectedPin(0)
             }}
           />
           <Button
@@ -286,6 +318,13 @@ const styles = StyleSheet.create({
     ...softShadow,
   },
   searchText: { fontFamily: fonts.medium, fontSize: 13, color: colors.muted },
+  searchInput: {
+    flex: 1,
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    color: colors.ink,
+    outlineStyle: 'none' as never,
+  },
   chips: { gap: 8, marginTop: 18 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 22, marginBottom: 14 },
   headTitle: { fontFamily: fonts.bold, fontSize: 13, color: colors.ink },

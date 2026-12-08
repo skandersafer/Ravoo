@@ -1,5 +1,6 @@
+import * as ImagePicker from 'expo-image-picker'
 import { useState } from 'react'
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 
 import { Screen } from '../../components/layout'
 import { ServicePricingSheet } from '../../components/sheets'
@@ -54,6 +55,35 @@ export default function ProProfileScreen() {
     weeklyCapacity,
   )
 
+  const avatarUri = draft.avatar || identity.avatar || pro?.avatar_url || photos.portrait
+
+  const pickAvatar = async () => {
+    try {
+      if (Platform.OS !== 'web') {
+        const permission = await ImagePicker.requestMediaLibraryPermissionsAsync()
+        if (!permission.granted) {
+          showToast('Photo access is needed to change your avatar')
+          return
+        }
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.6,
+        base64: true,
+      })
+      if (result.canceled || !result.assets?.[0]) return
+      const asset = result.assets[0]
+      const uri = asset.base64
+        ? `data:${asset.mimeType || 'image/jpeg'};base64,${asset.base64}`
+        : asset.uri
+      setDraft((prev) => ({ ...prev, avatar: uri }))
+      saveIdentity({ ...identity, avatar: uri })
+      showToast('Avatar updated')
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not change photo')
+    }
+  }
+
   const openEdit = () => {
     setDraft(identity)
     setEditOpen(true)
@@ -63,9 +93,9 @@ export default function ProProfileScreen() {
     <Screen current="proProfile" nav="pro" title="Pro profile" contentStyle={{ paddingHorizontal: 18 }}>
       <View style={styles.identityCard}>
         <View style={styles.photoWrap}>
-          <Image source={{ uri: photos.portrait }} style={styles.photo} />
-          <Pressable style={styles.photoPlus} onPress={openEdit}>
-            <Icon name="plus" size={13} color={colors.white} />
+          <Image source={{ uri: avatarUri }} style={styles.photo} />
+          <Pressable style={styles.photoPlus} onPress={pickAvatar}>
+            <Icon name="camera" size={11} color={colors.white} />
           </Pressable>
         </View>
         <View style={{ flex: 1 }}>
@@ -171,6 +201,15 @@ export default function ProProfileScreen() {
         <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <Text style={styles.sheetTitle}>Edit profile</Text>
           <Text style={styles.sheetSub}>This is what clients see on your public page.</Text>
+          <View style={{ alignItems: 'center', marginBottom: 14 }}>
+            <Pressable onPress={pickAvatar} style={styles.editAvatarWrap}>
+              <Image source={{ uri: avatarUri }} style={styles.editAvatar} />
+              <View style={styles.editAvatarPill}>
+                <Icon name="camera" size={11} color={colors.white} />
+                <Text style={styles.editAvatarText}>Change photo</Text>
+              </View>
+            </Pressable>
+          </View>
           <View style={{ gap: 10 }}>
             {(
               [
@@ -329,4 +368,17 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
   },
+  editAvatarWrap: { position: 'relative', alignItems: 'center' },
+  editAvatar: { width: 72, height: 72, borderRadius: 24, borderWidth: 2, borderColor: colors.line },
+  editAvatarPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.violet,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+    marginTop: -10,
+  },
+  editAvatarText: { fontFamily: fonts.bold, fontSize: 8, color: colors.white },
 })

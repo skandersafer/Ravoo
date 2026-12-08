@@ -516,6 +516,32 @@ export async function fetchReviews(proId?: string): Promise<Review[]> {
   }
 }
 
+export async function createReview(
+  proId: string,
+  review: { client_name: string; rating: number; comment: string },
+): Promise<Review | null> {
+  try {
+    const { data, error } = await supabase
+      .from('reviews')
+      .insert({
+        pro_id: proId,
+        client_name: review.client_name,
+        rating: review.rating,
+        comment: review.comment,
+      })
+      .select('*')
+      .single()
+    if (error) throw error
+    return {
+      ...data,
+      rating: number(data.rating, 5),
+    } as Review
+  } catch (error) {
+    logError('createReview', error)
+    return null
+  }
+}
+
 /* -------------------------------------------------------------------------- */
 /*  Clients                                                                   */
 /* -------------------------------------------------------------------------- */

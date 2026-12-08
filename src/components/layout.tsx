@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router'
 import {
+  Image,
   Platform,
   Pressable,
   ScrollView,
@@ -13,11 +14,12 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { ReactNode } from 'react'
 
+import { photos } from '../lib/demo'
 import { TITLES } from '../lib/nav'
-import { colors, fonts, radius, shadow, softShadow } from '../lib/theme'
+import { colors, fonts, radius, softShadow } from '../lib/theme'
 import type { Role, Screen as ScreenName } from '../lib/types'
 import { useStore } from '../lib/store'
-import { Icon, Toast, type IconName } from './ui'
+import { Button, Icon, Toast, type IconName } from './ui'
 
 const CLIENT_NAV: { icon: IconName; label: string; screen: ScreenName }[] = [
   { icon: 'home', label: 'Home', screen: 'home' },
@@ -32,6 +34,16 @@ const PRO_NAV: { icon: IconName; label: string; screen: ScreenName }[] = [
   { icon: 'calendar', label: 'Agenda', screen: 'agenda' },
   { icon: 'clock', label: 'Hours', screen: 'availability' },
   { icon: 'grid', label: 'Portfolio', screen: 'portfolio' },
+  { icon: 'user', label: 'Profile', screen: 'proProfile' },
+]
+
+const PRO_SIDEBAR_NAV: { icon: IconName; label: string; screen: ScreenName }[] = [
+  { icon: 'home', label: 'Dashboard', screen: 'dashboard' },
+  { icon: 'calendar', label: 'Agenda', screen: 'agenda' },
+  { icon: 'clock', label: 'Hours', screen: 'availability' },
+  { icon: 'grid', label: 'Portfolio', screen: 'portfolio' },
+  { icon: 'users', label: 'Clients', screen: 'clients' },
+  { icon: 'chart', label: 'Finances', screen: 'finances' },
   { icon: 'user', label: 'Profile', screen: 'proProfile' },
 ]
 
@@ -115,29 +127,104 @@ function NavBar({
   )
 }
 
-export function ModeSwitch() {
-  const { hasPro, role, switchRole } = useStore()
-  if (!hasPro) return null
+function Sidebar({
+  items,
+  current,
+  onPress,
+  navRole,
+}: {
+  items: { icon: IconName; label: string; screen: ScreenName }[]
+  current?: ScreenName
+  onPress: (screen: ScreenName) => void
+  navRole: Role
+}) {
+  const { role, hasPro, switchRole, currentUser, clientData, identity, pro, go } = useStore()
+
+  const userName =
+    role === 'pro'
+      ? (identity.name || pro?.owner_name || pro?.business_name || 'Skander')
+      : (currentUser?.fullName || clientData.name || 'Skander')
+
+  const userAvatar =
+    role === 'pro'
+      ? (identity.avatar || pro?.avatar_url || photos.portrait)
+      : photos.portrait
+
   return (
-    <View style={styles.modeSwitch}>
+    <View style={styles.sidebar}>
+      <View>
+        <View style={styles.sidebarHeader}>
+          <Brand />
+        </View>
+
+        <View style={styles.sidebarNav}>
+          {items.map((item) => {
+            const active = item.screen === current
+            return (
+              <Pressable
+                key={item.screen}
+                onPress={() => onPress(item.screen)}
+                style={[styles.sidebarItem, active && styles.sidebarItemActive]}
+                accessibilityRole="button"
+                accessibilityLabel={item.label}
+              >
+                <Icon
+                  name={item.icon}
+                  size={20}
+                  color={active ? colors.violet : colors.navInactive}
+                />
+                <Text
+                  style={[
+                    styles.sidebarLabel,
+                    active && styles.sidebarLabelActive,
+                  ]}
+                >
+                  {item.label}
+                </Text>
+              </Pressable>
+            )
+          })}
+        </View>
+
+        <View style={styles.sidebarAction}>
+          <Button
+            label={navRole === 'pro' ? '+ New booking' : '+ Book now'}
+            wide
+            onPress={() => (navRole === 'pro' ? go('agenda') : go('search'))}
+          />
+        </View>
+      </View>
+
       <Pressable
-        onPress={() => switchRole('client')}
-        style={[styles.modeBtn, role === 'client' && styles.modeBtnActive]}
+        style={styles.sidebarUser}
+        onPress={() => {
+          if (hasPro) {
+            switchRole(role === 'pro' ? 'client' : 'pro')
+          } else {
+            go('account')
+          }
+        }}
       >
-        <Text style={[styles.modeText, role === 'client' && styles.modeTextActive]}>
-          Client
-        </Text>
-      </Pressable>
-      <Pressable
-        onPress={() => switchRole('pro')}
-        style={[styles.modeBtn, role === 'pro' && styles.modeBtnActive]}
-      >
-        <Text style={[styles.modeText, role === 'pro' && styles.modeTextActive]}>
-          Professional
-        </Text>
+        <Image source={{ uri: userAvatar }} style={styles.sidebarAvatar} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.sidebarUserName} numberOfLines={1}>
+            {userName}
+          </Text>
+          <Text style={styles.sidebarUserRole}>
+            {role === 'pro' ? 'Professional' : 'Client'}
+            {hasPro ? ' · Switch' : ''}
+          </Text>
+        </View>
+        {hasPro ? (
+          <Icon name="chevron" size={15} color={colors.navInactive} />
+        ) : null}
       </Pressable>
     </View>
   )
+}
+
+export function ModeSwitch() {
+  return null
 }
 
 export function Screen({
@@ -173,68 +260,81 @@ export function Screen({
 }) {
   const { role, go, requestAuth, toast } = useStore()
   const router = useRouter()
-  const { width, height } = useWindowDimensions()
   const insets = useSafeAreaInsets()
+  const { width } = useWindowDimensions()
   const isWeb = Platform.OS === 'web'
-  const framed = isWeb && width >= 560
+  const isDesktop = isWeb && width >= 768
   const navRole = nav === undefined ? role : nav
   const activeNav = navRole ? (navRole === 'pro' ? PRO_NAV : CLIENT_NAV) : null
+  const sidebarNav = navRole ? (navRole === 'pro' ? PRO_SIDEBAR_NAV : CLIENT_NAV) : null
   const goBack = onBack ?? (() => (router.canGoBack() ? router.back() : go('home')))
 
-  const body = (
-    <>
+  const handleNavPress = (screen: ScreenName) => {
+    if (screen === 'appointments' && navRole === 'client') {
+      requestAuth(screen)
+    } else {
+      go(screen)
+    }
+  }
+
+  const mainContent = (
+    <View style={styles.mainPane}>
       {header}
       {topBar ? (
-        <TopBar title={title} back={onBack ? goBack : undefined} action={topAction} brand={brand} />
+        <TopBar
+          title={title}
+          back={onBack ? goBack : undefined}
+          action={topAction}
+          brand={!isDesktop && brand}
+        />
       ) : null}
       {scroll ? (
         <ScrollView
           style={{ flex: 1 }}
           contentContainerStyle={[
-            { paddingBottom: footer ? bottomInset + 70 : bottomInset },
+            styles.scrollContent,
+            { paddingBottom: footer ? bottomInset + 70 : (isDesktop ? 40 : bottomInset) },
             contentStyle,
           ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {children}
+          <View style={[styles.innerContent, isDesktop && styles.innerContentDesktop]}>
+            {children}
+          </View>
         </ScrollView>
       ) : (
-        <View style={[{ flex: 1 }, contentStyle]}>{children}</View>
+        <View style={[{ flex: 1 }, styles.innerContent, isDesktop && styles.innerContentDesktop, contentStyle]}>
+          {children}
+        </View>
       )}
-      {footer ? <View style={styles.footer}>{footer}</View> : null}
-      {activeNav ? (
+      {footer ? (
+        <View style={[styles.footer, isDesktop && styles.footerDesktop]}>
+          {footer}
+        </View>
+      ) : null}
+      {!isDesktop && activeNav ? (
         <NavBar
           items={activeNav}
           current={current}
-          onPress={(screen) => {
-            if (screen === 'appointments' && navRole === 'client') {
-              requestAuth(screen)
-            } else {
-              go(screen)
-            }
-          }}
+          onPress={handleNavPress}
         />
       ) : null}
-    </>
+    </View>
   )
 
-  if (!framed) {
-    return (
-      <View style={[styles.page, { paddingTop: 0 }]}>
-        <View style={[styles.phone, { width, height, borderRadius: 0 }]}>
-          <View style={{ flex: 1, paddingTop: isWeb ? 0 : insets.top }}>{body}</View>
-        </View>
-        <Toast message={toast} />
-      </View>
-    )
-  }
-
   return (
-    <View style={styles.page}>
-      <ModeSwitch />
-      <View style={[styles.phone, styles.framed]}>
-        <View style={{ flex: 1 }}>{body}</View>
+    <View style={[styles.root, isDesktop && styles.rootDesktop]}>
+      {isDesktop && sidebarNav ? (
+        <Sidebar
+          items={sidebarNav}
+          current={current}
+          onPress={handleNavPress}
+          navRole={navRole || 'client'}
+        />
+      ) : null}
+      <View style={[styles.mainWrapper, { paddingTop: isWeb ? 0 : insets.top }, style]}>
+        {mainContent}
       </View>
       <Toast message={toast} />
     </View>
@@ -257,27 +357,99 @@ export const layoutStyles = StyleSheet.create({
 })
 
 const styles = StyleSheet.create({
-  page: {
+  root: {
     flex: 1,
-    backgroundColor: '#EFEFF4',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 24,
-  },
-  phone: {
     backgroundColor: colors.canvas,
-    overflow: 'hidden',
     width: '100%',
     height: '100%',
   },
-  framed: {
-    width: 390,
-    height: 844,
-    maxHeight: '92%',
-    borderRadius: 38,
-    borderWidth: 8,
-    borderColor: '#17161C',
-    ...shadow,
+  rootDesktop: {
+    flexDirection: 'row',
+  },
+  mainWrapper: {
+    flex: 1,
+    height: '100%',
+  },
+  mainPane: {
+    flex: 1,
+    height: '100%',
+    position: 'relative',
+  },
+  scrollContent: {
+    flexGrow: 1,
+  },
+  innerContent: {
+    width: '100%',
+  },
+  innerContentDesktop: {
+    maxWidth: 960,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  sidebar: {
+    width: 250,
+    backgroundColor: colors.white,
+    borderRightWidth: 1,
+    borderRightColor: colors.line,
+    paddingVertical: 22,
+    paddingHorizontal: 16,
+    justifyContent: 'space-between',
+    height: '100%',
+  },
+  sidebarHeader: {
+    paddingHorizontal: 8,
+    paddingBottom: 22,
+  },
+  sidebarNav: {
+    gap: 4,
+  },
+  sidebarItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+  },
+  sidebarItemActive: {
+    backgroundColor: colors.violetSoft,
+  },
+  sidebarLabel: {
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    color: colors.ink,
+  },
+  sidebarLabelActive: {
+    fontFamily: fonts.bold,
+    color: colors.violet,
+  },
+  sidebarAction: {
+    paddingTop: 16,
+  },
+  sidebarUser: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+  },
+  sidebarAvatar: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: colors.line,
+  },
+  sidebarUserName: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    color: colors.ink,
+  },
+  sidebarUserRole: {
+    fontFamily: fonts.regular,
+    fontSize: 10,
+    color: colors.muted,
+    marginTop: 2,
   },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   brandMark: {
@@ -336,18 +508,14 @@ const styles = StyleSheet.create({
     borderTopColor: colors.line,
     zIndex: 15,
   },
-  modeSwitch: {
-    position: 'absolute',
-    top: 14,
-    zIndex: 50,
-    flexDirection: 'row',
-    padding: 4,
-    backgroundColor: colors.white,
-    borderRadius: radius.pill,
-    ...shadow,
+  footerDesktop: {
+    left: 'auto',
+    right: 'auto',
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 960,
+    borderRadius: 16,
+    marginBottom: 16,
+    ...softShadow,
   },
-  modeBtn: { paddingHorizontal: 15, paddingVertical: 9, borderRadius: radius.pill },
-  modeBtnActive: { backgroundColor: colors.ink },
-  modeText: { fontFamily: fonts.bold, fontSize: 12, color: colors.muted },
-  modeTextActive: { color: colors.white },
 })

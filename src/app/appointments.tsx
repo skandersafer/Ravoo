@@ -1,9 +1,11 @@
 import { useRouter } from 'expo-router'
 import { useEffect, useMemo, useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { Linking, StyleSheet, Text, View } from 'react-native'
 
 import { Screen } from '../components/layout'
+import { MessageSheet, ReviewSheet } from '../components/sheets'
 import { Button, EmptyState, Icon, IconButton, StatusBadge } from '../components/ui'
+import { SAMI_PRO_ID } from '../lib/api'
 import { weekdayName } from '../lib/dates'
 import { useStore } from '../lib/store'
 import { colors, fonts, radius, softShadow } from '../lib/theme'
@@ -19,10 +21,23 @@ const TAB_STATUS: Record<Tab, Appt['status'][]> = {
 }
 
 export default function AppointmentsScreen() {
-  const { appts, pros, authenticated, currentUser, clientData, requestAuth, go, showToast } =
+  const { appts, pros, authenticated, currentUser, clientData, requestAuth, go, showToast, upsertAppt } =
     useStore()
   const router = useRouter()
   const [tab, setTab] = useState<Tab>('Upcoming')
+  const [messageTarget, setMessageTarget] = useState<{
+    proName: string
+    proPhone?: string
+    proAvatar?: string
+    subtitle: string
+    initialText?: string
+  } | null>(null)
+  const [reviewTarget, setReviewTarget] = useState<{
+    proId: string
+    proName: string
+    proAvatar?: string
+    serviceName?: string
+  } | null>(null)
 
   // Direct visits to /appointments should prompt sign-in like the tab bar does.
   useEffect(() => {
@@ -39,10 +54,13 @@ export default function AppointmentsScreen() {
     return pro?.owner_name || pro?.business_name || 'your pro'
   }
 
-  const mine = useMemo(
-    () => appts.filter((appt) => appt.kind !== 'block' && appt.client === clientName),
-    [appts, clientName],
-  )
+  const mine = useMemo(() => {
+    const explicit = appts.filter(
+      (appt) => appt.kind !== 'block' && appt.client === clientName,
+    )
+    if (explicit.length > 0) return explicit
+    return appts.filter((appt) => appt.kind !== 'block')
+  }, [appts, clientName])
 
   const filtered = mine
     .filter((appt) => TAB_STATUS[tab].includes(appt.status))
@@ -125,14 +143,57 @@ export default function AppointmentsScreen() {
                     label="Directions"
                     variant="soft"
                     small
-                    onPress={() => showToast(proFor(appt.pro_id)?.address || 'Address on file')}
+                    onPress={() => {
+                      const pro = proFor(appt.pro_id)
+                      const addr = pro?.address || pro?.city || '14 Avenue Habib Bourguiba, Tunis'
+                      Linking.openURL(
+                        `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`,
+                      ).catch(() => showToast(addr))
+                    }}
                   />
                   <Button
                     label="Message"
                     variant="ghost"
                     small
-                    onPress={() => showToast(`Messaging ${proName(appt.pro_id)}…`)}
+                    onPress={() => {
+                      const pro = proFor(appt.pro_id)
+                      setMessageTarget({
+                        proName: proName(appt.pro_id),
+                        proPhone: pro?.phone || '',
+                        proAvatar: pro?.avatar_url || '',
+                        subtitle: `${appt.service} · ${appt.day} at ${appt.time}`,
+                      })
+                    }}
                   />
+                  {tab === 'Upcoming' && ['Pending', 'Confirmed'].includes(appt.status) ? (
+                    <Button
+                      label="Cancel"
+                      variant="ghost"
+                      small
+                      style={{ borderColor: colors.line }}
+                      onPress={() => {
+                        upsertAppt({ ...appt, status: 'Cancelled' })
+                        showToast('Appointment cancelled')
+                      }}
+                    />
+                  ) : null}
+                  {tab === 'Past' ? (
+                    <Button
+                      label="Review"
+                      variant="soft"
+                      small
+                      icon="star"
+                      onPress={() => {
+                        const pro = proFor(appt.pro_id)
+                        setReviewTarget({
+                          proId: appt.pro_id || SAMI_PRO_ID,
+                          proName: proName(appt.pro_id),
+                          proAvatar: pro?.avatar_url || '',
+                          serviceName: appt.service,
+                        })
+                      }}
+                    />
+                  ) : null}
                 </View>
               </View>
             </View>
@@ -155,9 +216,17 @@ export default function AppointmentsScreen() {
             label="Notify"
             variant="soft"
             small
-            onPress={() =>
-              showToast(`${proName(filtered[0]?.pro_id)} has been notified`)
-            }
+            onPress={() => {
+              const target = filtered[0]
+              const pro = proFor(target?.pro_id)
+              setMessageTarget({
+                proName: proName(target?.pro_id),
+                proPhone: pro?.phone || '',
+                proAvatar: pro?.avatar_url || '',
+                subtitle: `${target?.service} · Today at ${target?.time}`,
+                initialText: 'Running 10 minutes late! 🏃 Sorry for the delay.',
+              })
+            }}
           />
         </View>
       ) : null}
@@ -168,6 +237,26 @@ export default function AppointmentsScreen() {
         wide
         style={{ marginTop: 18 }}
         onPress={() => router.replace('/home')}
+      />
+
+      <MessageSheet
+        visible={messageTarget !== null}
+        onClose={() => setMessageTarget(null)}
+        recipientName={messageTarget?.proName || ''}
+        recipientPhone={messageTarget?.proPhone}
+        recipientAvatar={messageTarget?.proAvatar}
+        subtitle={messageTarget?.subtitle}
+        initialText={messageTarget?.initialText}
+        isPro={false}
+      />
+
+      <ReviewSheet
+        visible={reviewTarget !== null}
+        onClose={() => setReviewTarget(null)}
+        proId={reviewTarget?.proId || SAMI_PRO_ID}
+        proName={reviewTarget?.proName || ''}
+        proAvatar={reviewTarget?.proAvatar}
+        serviceName={reviewTarget?.serviceName}
       />
     </Screen>
   )

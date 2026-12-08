@@ -16,6 +16,7 @@ import {
   createAppointment,
   createPayout,
   createPortfolioItem,
+  createReview,
   deleteExpense,
   deletePortfolioItem,
   fetchAppointments,
@@ -79,6 +80,7 @@ const emptyIdentity: Identity = {
   phone: '',
   location: '',
   bio: '',
+  avatar: '',
 }
 
 const identityFromPro = (pro: Pro): Identity => ({
@@ -87,6 +89,7 @@ const identityFromPro = (pro: Pro): Identity => ({
   phone: pro.phone || '',
   location: pro.address || pro.city || '',
   bio: pro.bio || '',
+  avatar: pro.avatar_url || '',
 })
 
 type BookingInput = {
@@ -148,6 +151,10 @@ type Store = {
   addExpense: (expense: Expense) => void
   removeExpense: (index: number) => void
   addPayout: (payout: Payout) => void
+  addReview: (
+    proId: string,
+    review: { client_name: string; rating: number; comment: string },
+  ) => Promise<Review | null>
   showToast: (message: string) => void
 }
 
@@ -260,8 +267,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       setPros(dbPros)
       if (dbProfile) {
-        setIdentity(identityFromPro(dbProfile))
+        const idFromDb = identityFromPro(dbProfile)
+        setIdentity(idFromDb)
         setPausedState(Boolean(dbProfile.is_paused))
+        if (idFromDb.name) {
+          setClientData((prev) => ({
+            ...prev,
+            name: prev.name || idFromDb.name,
+            phone: prev.phone || idFromDb.phone,
+          }))
+        }
       }
       setServices(dbServices)
       setAppts(dbAppts)
@@ -405,6 +420,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (nextRole: Role) => {
       write(KEYS.role, nextRole)
       setRoleState(nextRole)
+      void fetchPros().then((fresh) => {
+        if (fresh && fresh.length > 0) setPros(fresh)
+      })
       router.replace((nextRole === 'client' ? '/home' : '/pro') as never)
     },
     [router],
@@ -532,14 +550,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const setPaused = useCallback(
     (value: boolean) => {
       setPausedState(value)
-      void setProPaused(SAMI_PRO_ID, value).then((ok) => {
+      const targetProId =
+        pros.find((item) =>
+          currentUser?.id ? item.user_id === currentUser.id : false,
+        )?.id ||
+        pros.find((item) => item.id === SAMI_PRO_ID)?.id ||
+        SAMI_PRO_ID
+
+      setPros((prev) =>
+        prev.map((item) =>
+          item.id === targetProId ? { ...item, is_paused: value } : item,
+        ),
+      )
+
+      void setProPaused(targetProId, value).then((ok) => {
         if (!ok) {
-          setPausedState(!value)
-          showToast('Could not update booking availability')
+          // If Supabase is offline or paused, keep optimistic local state active
+          console.warn('[store] Remote setProPaused failed (Supabase offline/paused)')
         }
       })
     },
-    [showToast],
+    [currentUser, pros],
   )
 
   const savePortfolio = useCallback((items: PortfolioItem[]) => {
@@ -565,8 +596,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
 
       const fresh = await fetchPortfolio()
-      portfolioRef.current = fresh
-      setPortfolio(fresh)
+      if (fresh && fresh.length > 0) {
+        portfolioRef.current = fresh
+        setPortfolio(fresh)
+      }
     })()
   }, [])
 
@@ -582,22 +615,67 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const saveClientData = useCallback((next: ClientData) => {
     setClientData(next)
+    if (next.name) {
+      setIdentity((prev) => ({
+        ...prev,
+        name: next.name,
+        phone: next.phone || prev.phone,
+      }))
+      setCurrentUser((prev) => (prev ? { ...prev, fullName: next.name } : prev))
+    }
   }, [])
 
   const saveIdentity = useCallback(
     (next: Identity) => {
       setIdentity(next)
-      void updateProProfile(SAMI_PRO_ID, {
+      if (next.name) {
+        setClientData((prev) => ({
+          ...prev,
+          name: next.name,
+          phone: next.phone || prev.phone,
+        }))
+        setCurrentUser((prev) => (prev ? { ...prev, fullName: next.name } : prev))
+      }
+      const targetProId =
+        pros.find((item) =>
+          currentUser?.id ? item.user_id === currentUser.id : false,
+        )?.id ||
+        pros.find((item) => item.id === SAMI_PRO_ID)?.id ||
+        SAMI_PRO_ID
+
+      setPros((prev) =>
+        prev.map((item) =>
+          item.id === targetProId
+            ? {
+                ...item,
+                owner_name: next.name,
+                business_name: next.shop || item.business_name,
+                phone: next.phone,
+                address: next.location || item.address,
+                bio: next.bio || item.bio,
+                ...(next.avatar ? { avatar_url: next.avatar } : {}),
+              }
+            : item,
+        ),
+      )
+
+      void updateProProfile(targetProId, {
         owner_name: next.name,
         business_name: next.shop,
         phone: next.phone,
         address: next.location,
         bio: next.bio,
-      }).then((ok) => {
-        if (!ok) showToast('Could not save your profile')
+        ...(next.avatar ? { avatar_url: next.avatar } : {}),
+      }).then(async (ok) => {
+        if (!ok) {
+          showToast('Could not save your profile')
+        } else {
+          const fresh = await fetchPros()
+          if (fresh && fresh.length > 0) setPros(fresh)
+        }
       })
     },
-    [showToast],
+    [currentUser, pros, showToast],
   )
 
   const saveNotes = useCallback(
@@ -679,6 +757,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [showToast],
   )
 
+  const addReview = useCallback(
+    async (
+      proId: string,
+      review: { client_name: string; rating: number; comment: string },
+    ): Promise<Review | null> => {
+      const created = await createReview(proId, review)
+      if (created) {
+        setReviews((prev) => [created, ...prev])
+        showToast('Review submitted! Thank you.')
+        return created
+      }
+      showToast('Could not submit review')
+      return null
+    },
+    [showToast],
+  )
+
   /** Pros only see their own agenda; clients see every booking they made. */
   const visibleAppts = useMemo(
     () =>
@@ -701,7 +796,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       services,
       appts: visibleAppts,
       pros,
-      pro: pros.find((item) => item.id === SAMI_PRO_ID) ?? null,
+      pro:
+        pros.find((item) =>
+          currentUser?.id ? item.user_id === currentUser.id : false,
+        ) ??
+        pros.find((item) => item.id === SAMI_PRO_ID) ??
+        pros[0] ??
+        null,
       reviews,
       paused,
       portfolio,
@@ -738,6 +839,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       addExpense,
       removeExpense,
       addPayout,
+      addReview,
       showToast,
     }),
     [
@@ -786,6 +888,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       addExpense,
       removeExpense,
       addPayout,
+      addReview,
       showToast,
     ],
   )

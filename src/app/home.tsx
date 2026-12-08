@@ -19,9 +19,10 @@ import { colors, fonts, radius, softShadow } from '../lib/theme'
 const CATEGORIES = ['All', 'Barber', 'Onglerie', 'Mechanic', 'Spa']
 
 export default function HomeScreen() {
-  const { go, requestAuth, clientData, currentUser, pros, services } = useStore()
+  const { go, clientData, currentUser, pros, services, showToast } = useStore()
   const router = useRouter()
   const [category, setCategory] = useState('All')
+  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set())
   const firstName = (clientData.name || currentUser?.fullName || 'there').split(' ')[0]
 
   const cards = pros
@@ -33,7 +34,7 @@ export default function HomeScreen() {
     .map((pro) => ({
       id: pro.id,
       slug: pro.slug,
-      name: pro.business_name,
+      name: pro.business_name || pro.owner_name || 'Pro',
       type: `${pro.profession} · ${pro.city}`,
       image: pro.cover_url || pro.avatar_url || photos.hero,
       slot: 'Available today',
@@ -112,7 +113,10 @@ export default function HomeScreen() {
         </ScrollView>
       </View>
 
-      <Pressable style={styles.rebook} onPress={() => requestAuth('booking')}>
+      <Pressable
+        style={styles.rebook}
+        onPress={() => router.push(`/book/${signaturePro?.slug || 'sami-barber'}`)}
+      >
         <Image source={{ uri: photos.cut }} style={styles.rebookImage} />
         <View style={styles.rebookOverlay} />
         <View style={{ flex: 1, zIndex: 2 }}>
@@ -128,7 +132,10 @@ export default function HomeScreen() {
               : 'Pick a service and a time that suits you'}
           </Text>
         </View>
-        <Pressable style={styles.rebookBtn} onPress={() => requestAuth('booking')}>
+        <Pressable
+          style={styles.rebookBtn}
+          onPress={() => router.push(`/book/${signaturePro?.slug || 'sami-barber'}`)}
+        >
           <Text style={styles.rebookBtnText}>Pick a time</Text>
           <Icon name="arrow" size={15} color={colors.ink} />
         </Pressable>
@@ -175,9 +182,29 @@ export default function HomeScreen() {
                 <View style={styles.slot}>
                   <Text style={styles.slotText}>{card.slot}</Text>
                 </View>
-                <View style={styles.heart}>
-                  <Icon name="heart" size={17} color={colors.ink} />
-                </View>
+                <Pressable
+                  style={styles.heart}
+                  onPress={(e) => {
+                    e.stopPropagation()
+                    setFavoriteIds((prev) => {
+                      const next = new Set(prev)
+                      if (next.has(card.id)) {
+                        next.delete(card.id)
+                        showToast('Removed from favorites')
+                      } else {
+                        next.add(card.id)
+                        showToast(`Added ${card.name} to favorites`)
+                      }
+                      return next
+                    })
+                  }}
+                >
+                  <Icon
+                    name="heart"
+                    size={17}
+                    color={favoriteIds.has(card.id) ? colors.coral : colors.ink}
+                  />
+                </Pressable>
               </View>
               <View style={styles.proBody}>
                 <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4 }}>

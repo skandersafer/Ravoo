@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 
 import { Screen } from '../../components/layout'
 import { ApptRow, Tag } from '../../components/parts'
-import { ApptSheet, ProBookingSheet } from '../../components/sheets'
+import { ApptSheet, MessageSheet, ProBookingSheet } from '../../components/sheets'
 import { Avatar, Button, Field, Icon, Sheet, StatusBadge } from '../../components/ui'
 import { useStore } from '../../lib/store'
 import { colors, fonts, radius, softShadow } from '../../lib/theme'
@@ -36,6 +36,7 @@ export default function ClientsScreen() {
   const [selected, setSelected] = useState<string | null>(null)
   const [noteDraft, setNoteDraft] = useState('')
   const [detail, setDetail] = useState<Appt | null>(null)
+  const [messageTarget, setMessageTarget] = useState<{ name: string; phone?: string } | null>(null)
   const [booking, setBooking] = useState<{
     presetClient?: string
     initial?: Appt | null
@@ -226,6 +227,28 @@ export default function ClientsScreen() {
                 {client.tag ? <Tag tag={client.tag} /> : null}
               </View>
 
+              <View style={styles.clientActions}>
+                <Button
+                  label="Message"
+                  variant="soft"
+                  icon="chat"
+                  small
+                  style={{ flex: 1 }}
+                  onPress={() => setMessageTarget({ name: client.name, phone: client.phone })}
+                />
+                <Button
+                  label="Call"
+                  variant="ghost"
+                  icon="phone"
+                  small
+                  style={{ flex: 1 }}
+                  onPress={() => {
+                    const p = client.phone || '+21698123456'
+                    void Linking.openURL(`tel:${p}`)
+                  }}
+                />
+              </View>
+
               <View style={styles.facts}>
                 {[
                   ['VISITS', String(client.visits)],
@@ -331,6 +354,14 @@ export default function ClientsScreen() {
           setBooking({ initial: appt })
         }}
       />
+
+      <MessageSheet
+        visible={messageTarget !== null}
+        onClose={() => setMessageTarget(null)}
+        recipientName={messageTarget?.name || 'Client'}
+        recipientPhone={messageTarget?.phone}
+        isPro={true}
+      />
     </Screen>
   )
 }
@@ -403,6 +434,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   clientHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  clientActions: { flexDirection: 'row', gap: 8, marginTop: 12 },
   clientName: { fontFamily: fonts.extrabold, fontSize: 18, color: colors.ink },
   clientPhone: { fontFamily: fonts.regular, fontSize: 10, color: colors.muted, marginTop: 4 },
   facts: {
